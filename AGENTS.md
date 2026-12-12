@@ -23,6 +23,7 @@
 | Язык | **TypeScript 5** (`strict: true`) | Строгая типизация данных альбомов, фактов и UI-контроллеров |
 | Стили | **Модульный CSS + CSS Custom Properties** | Дизайн-токены, темы для каждого альбома, адаптивная сетка, `prefers-reduced-motion` |
 | Анимации | **Web Animations API + FLIP** | Пружинный бегунок альбомов, каскад карточек, бесшовный морфинг фото из сетки в лайтбокс |
+| БД / Storage / Auth | **Supabase (PostgreSQL 17 + Storage + Edge Functions)** | Хранение фото (`cat-photos`), таблица `public.photos` с RLS и серверная проверка секретного кода (`verify-secret-code`) |
 | Шрифты | **Google Fonts (`Comfortaa`, `Nunito`)** | Мягкая округлая типографика с системным фолбэком |
 
 ---
@@ -37,19 +38,20 @@ goroh-i-apelsin/
 ├── package.json              # Скрипты разработки, проверки типов и сборки
 ├── tsconfig.json             # Строгий конфиг TypeScript
 ├── vite.config.ts            # Конфигурация Vite (относительный base для GitHub Pages)
-├── public/
-│   └── images/               # 24 фотографии питомцев (goroh-01..11, apelsin-01..06, both-01..07)
 └── src/
     ├── main.ts               # Точка входа: подключение стилей и связывание модулей UI
+    ├── config/
+    │   └── supabase.ts       # Публичный URL и publishable-ключ проекта Supabase
     ├── types/
     │   ├── album.ts          # Типы AlbumId, FactCategoryId, Album, PhotoItem, CatFact
-    │   └── auth.ts           # Типы AuthRole, AuthSession, AuthState, AuthVerifyResult
+    │   └── auth.ts           # Типы AuthRole, AuthState, AuthVerifyResult
     ├── services/
-    │   └── auth.ts           # Сервис авторизации по секретному коду (Supabase Edge / SHA-256)
+    │   ├── supabase.ts       # Инициализация клиента @supabase/supabase-js
+    │   ├── photos.ts         # Загрузка списка фотографий из public.photos (Supabase)
+    │   └── auth.ts           # Серверная авторизация через Edge Function verify-secret-code
     ├── data/
     │   ├── albums.ts         # Метаданные 3 альбомов и их цветовые темы
-    │   ├── facts.ts          # Категории и коллекция из 18 фактов по 3 темам
-    │   └── photos.ts         # Каталог всех 24 фотографий с подписями и привязкой фактов
+    │   └── facts.ts          # Категории и коллекция из 18 фактов по 3 темам
     ├── animations/
     │   └── flip.ts           # Движок FLIP-морфинга, переходов альбомов и пастельных искорок
     ├── ui/
@@ -118,6 +120,12 @@ goroh-i-apelsin/
   - Реализован `AuthService` (Supabase Edge Function + локальный SHA-256 режим + защита от перебора).
   - Добавлен пастельный UI входа, режим редактора, сохранение сессии и шаблон Edge Function `verify-secret-code`.
 
+- **Этап 4 (ветка `feat/migrate-photos-to-supabase`) — Миграция фотографий и авторизации в Supabase:**
+  - В Supabase создана таблица `public.photos` (с индексом `photos_album_sort_idx` и RLS: `SELECT` всем, `INSERT`/`UPDATE`/`DELETE` только редактору по `app_metadata.role = 'editor'`).
+  - Создан публичный бакет Storage `cat-photos` (лимит 5 МБ, только `image/jpeg`, `image/png`, `image/webp`) с RLS на `storage.objects`.
+  - Задеплоена Edge Function `verify-secret-code` с закрытым секретом `OWNER_SECRET_CODE`.
+  - Все 24 фотографии перенесены в `cat-photos` и `public.photos`; фронтенд переведён на `@supabase/supabase-js` с пастельными скелетонами загрузки; статичные файлы из `public/images/` и `src/data/photos.ts` удалены из репозитория.
+
 ---
 
 ## 6. План будущих доработок (Roadmap)
@@ -152,6 +160,6 @@ npm.cmd run preview    # предпросмотр production-сборки
 
 ### Правила внесения изменений
 1. После любых правок в `src/` обязательно запускать `npm.cmd run build` (проверяет и типы, и сборку).
-2. Новые фотографии складывать в `public/images/` в формате `<album>-<nn>.jpg` (ASCII-имена без пробелов и кириллицы) и регистрировать в `src/data/photos.ts`.
+2. Фотографии хранятся в Supabase Storage (`cat-photos`) и таблице `public.photos` (управляются через `src/services/photos.ts`).
 3. Новые факты добавлять в `src/data/facts.ts` с обязательной категорией `FactCategoryId` (`ginger` | `tufts` | `affection`).
 4. При добавлении новых фич обновлять разделы **4, 5 и 6** в этом файле (`AGENTS.md`).
