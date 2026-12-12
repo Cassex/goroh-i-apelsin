@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Горох и Апельсин — уютный фотоальбом котиков</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Comfortaa:wght@500;700&family=Nunito:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+</head>
+<body class="theme-goroh">
+  <!-- Пастельный анимированный фон с облачками, звёздочками и лапками -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="ambient-blob ambient-blob--pink"></div>
+    <div class="ambient-blob ambient-blob--blue"></div>
+    <div class="ambient-blob ambient-blob--lilac"></div>
+
+    <!-- Плавающие облачка -->
+    <svg class="deco deco-cloud deco-cloud--1" viewBox="0 0 120 64" fill="none">
+      <path d="M28 54H94C105.046 54 114 45.046 114 34C114 23.62 106.093 15.088 95.978 14.097C92.463 6.381 84.685 1 75.65 1C65.432 1 56.827 7.868 54.17 17.243C51.63 15.818 48.7 15 45.575 15C36.687 15 29.338 21.582 28.148 30.141C18.545 30.768 11 38.742 11 48.5C11 51.538 13.462 54 16.5 54H28Z" fill="white" fill-opacity="0.72" />
+    </svg>
+    <svg class="deco deco-cloud deco-cloud--2" viewBox="0 0 120 64" fill="none">
+      <path d="M28 54H94C105.046 54 114 45.046 114 34C114 23.62 106.093 15.088 95.978 14.097C92.463 6.381 84.685 1 75.65 1C65.432 1 56.827 7.868 54.17 17.243C51.63 15.818 48.7 15 45.575 15C36.687 15 29.338 21.582 28.148 30.141C18.545 30.768 11 38.742 11 48.5C11 51.538 13.462 54 16.5 54H28Z" fill="white" fill-opacity="0.65" />
+    </svg>
+
+    <!-- Нежные лапки -->
+    <svg class="deco deco-paw deco-paw--1" viewBox="0 0 64 64" fill="currentColor">
+      <ellipse cx="18" cy="24" rx="6" ry="8" transform="rotate(-18 18 24)" />
+      <ellipse cx="32" cy="17" rx="6" ry="8.5" />
+      <ellipse cx="46" cy="24" rx="6" ry="8" transform="rotate(18 46 24)" />
+      <path d="M18 43C18 35.5 24.5 30 32 30C39.5 30 46 35.5 46 43C46 49 41.2 53 36.2 52C33.8 51.5 30.2 51.5 27.8 52C22.8 53 18 49 18 43Z" />
+    </svg>
+    <svg class="deco deco-paw deco-paw--2" viewBox="0 0 64 64" fill="currentColor">
+      <ellipse cx="18" cy="24" rx="6" ry="8" transform="rotate(-18 18 24)" />
+      <ellipse cx="32" cy="17" rx="6" ry="8.5" />
+      <ellipse cx="46" cy="24" rx="6" ry="8" transform="rotate(18 46 24)" />
+      <path d="M18 43C18 35.5 24.5 30 32 30C39.5 30 46 35.5 46 43C46 49 41.2 53 36.2 52C33.8 51.5 30.2 51.5 27.8 52C22.8 53 18 49 18 43Z" />
+    </svg>
+
+    <!-- Искорки -->
+    <svg class="deco deco-sparkle deco-sparkle--1" viewBox="0 0 32 32" fill="currentColor">
+      <path d="M16 2L19.2 12.8L30 16L19.2 19.2L16 30L12.8 19.2L2 16L12.8 12.8L16 2Z" />
+    </svg>
+    <svg class="deco deco-sparkle deco-sparkle--2" viewBox="0 0 32 32" fill="currentColor">
+      <path d="M16 2L19.2 12.8L30 16L19.2 19.2L16 30L12.8 19.2L2 16L12.8 12.8L16 2Z" />
+    </svg>
+    <svg class="deco deco-sparkle deco-sparkle--3" viewBox="0 0 32 32" fill="currentColor">
+      <path d="M16 2L19.2 12.8L30 16L19.2 19.2L16 30L12.8 19.2L2 16L12.8 12.8L16 2Z" />
+    </svg>
+  </div>
+
+  <!-- Главный контейнер -->
+  <div class="page-shell">
+    <header class="hero">
+      <div class="hero__sticker-pill">
+        <svg class="icon-inline" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+        </svg>
+        <span>Домашний фотоальбом мурчания</span>
+      </div>
+
+      <h1 class="hero__title">
+        <span class="hero__ears" aria-hidden="true">
+          <svg viewBox="0 0 48 36" fill="none">
+            <path d="M6 30L10 6L24 18L38 6L42 30C42 32.5 35 35 24 35C13 35 6 32.5 6 30Z" fill="url(#catHeadGrad)" />
+            <path d="M11.5 12L10 23L18.5 18.5L11.5 12Z" fill="#FFD1E4" />
+            <path d="M36.5 12L38 23L29.5 18.5L36.5 12Z" fill="#CBEBFF" />
+            <circle cx="18.5" cy="24.5" r="2.2" fill="#463356" />
+            <circle cx="29.5" cy="24.5" r="2.2" fill="#463356" />
+            <path d="M22.5 27.5L24 29L25.5 27.5" stroke="#FF7AA8" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+            <defs>
+              <linearGradient id="catHeadGrad" x1="6" y1="6" x2="42" y2="35" gradientUnits="userSpaceOnUse">
+                <stop stop-color="#FFA6CA" />
+                <stop offset="1" stop-color="#90D4FF" />
+              </linearGradient>
+            </defs>
+          </svg>
+        </span>
+        Горох и Апельсин
+      </h1>
+
+      <p class="hero__subtitle">
+        Три уютных альбома с нашими рыжими любимчиками — нажми на любую карточку, чтобы открыть снимок поближе и прочитать милый факт о котиках.
+      </p>
+
+      <!-- Переключатель альбомов с пружинным бегунком -->
+      <nav class="album-nav" aria-label="Выбор альбома">
+        <div class="album-switcher" id="albumSwitcher" role="tablist">
+          <div class="album-switcher__glider" id="albumGlider" aria-hidden="true"></div>
+          <!-- Кнопки альбомов рендерятся из js/app.js -->
+        </div>
+      </nav>
+    </header>
+
+    <!-- Инфо-лента активного альбома -->
+    <section class="album-banner" id="albumBanner" aria-live="polite">
+      <div class="album-banner__badge" id="albumBadge"></div>
+      <div class="album-banner__content">
+        <h2 class="album-banner__title" id="albumTitle"></h2>
+        <p class="album-banner__desc" id="albumDesc"></p>
+      </div>
+      <div class="album-banner__counter" id="albumCounter"></div>
+    </section>
+
+    <!-- Сетка фотографий -->
+    <main class="gallery-stage">
+      <div class="gallery-grid" id="galleryGrid" role="tabpanel">
+        <!-- Карточки фотографий рендерятся динамически -->
+      </div>
+    </main>
+
+    <footer class="footer">
+      <p>
+        Сделано с любовью для <strong>Гороха</strong> и <strong>Апельсина</strong>
+        <span class="footer__hearts" aria-hidden="true">♡ ✦ ♡</span>
+      </p>
+    </footer>
+  </div>
+
+  <!-- Лайтбокс с FLIP-морфингом и блоком интересных фактов под фото -->
+  <div
+    class="lightbox"
+    id="lightbox"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="lightboxTitle"
+    hidden
+  >
+    <div class="lightbox__backdrop" id="lightboxBackdrop"></div>
+
+    <div class="lightbox__scroll">
+      <article class="lightbox__card" id="lightboxCard">
+        <!-- Кнопка закрытия -->
+        <button
+          type="button"
+          class="lightbox__close"
+          id="lightboxClose"
+          aria-label="Закрыть фотографию"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+            <path d="M6 6L18 18M18 6L6 18" />
+          </svg>
+        </button>
+
+        <!-- Сцена с изображением -->
+        <div class="lightbox__media-wrap">
+          <button
+            type="button"
+            class="lightbox__nav lightbox__nav--prev"
+            id="lightboxPrev"
+            aria-label="Предыдущее фото"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 6L9 12L15 18" />
+            </svg>
+          </button>
+
+          <figure class="lightbox__figure">
+            <img
+              id="lightboxImg"
+              class="lightbox__img"
+              src=""
+              alt=""
+            />
+          </figure>
+
+          <button
+            type="button"
+            class="lightbox__nav lightbox__nav--next"
+            id="lightboxNext"
+            aria-label="Следующее фото"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 6L15 12L9 18" />
+            </svg>
+          </button>
+
+          <div class="lightbox__counter" id="lightboxCounter">1 / 11</div>
+        </div>
+
+        <!-- Подпись конкретного фото -->
+        <div class="lightbox__caption-block" id="lightboxCaptionBlock">
+          <div class="lightbox__meta-row">
+            <span class="pet-chip" id="lightboxPet"></span>
+          </div>
+          <h3 class="lightbox__title" id="lightboxTitle"></h3>
+          <p class="lightbox__caption" id="lightboxCaption"></p>
+        </div>
+
+        <!-- Интересная информация о котах под фото -->
+        <section class="fact-panel" id="factPanel" aria-label="Интересный факт о котиках">
+          <div class="fact-panel__header">
+            <div class="fact-panel__badge" id="factCategoryBadge">
+              <span class="fact-panel__icon" id="factCategoryIcon" aria-hidden="true"></span>
+              <span id="factCategoryLabel"></span>
+            </div>
+
+            <div class="fact-panel__topics" id="factTopics" role="group" aria-label="Темы фактов">
+              <button type="button" class="topic-pill is-active" data-topic="all">Все</button>
+              <button type="button" class="topic-pill" data-topic="ginger">Рыжие</button>
+              <button type="button" class="topic-pill" data-topic="tufts">Кисточки</button>
+              <button type="button" class="topic-pill" data-topic="affection">Привязанность</button>
+            </div>
+          </div>
+
+          <div class="fact-panel__body" id="factBody">
+            <h4 class="fact-panel__title" id="factTitle"></h4>
+            <p class="fact-panel__text" id="factText"></p>
+          </div>
+
+          <div class="fact-panel__footer">
+            <span class="fact-panel__index" id="factIndex">Факт 1 из 18</span>
+            <button type="button" class="fact-next-btn" id="factNextBtn">
+              <span>Ещё факт</span>
+              <svg class="fact-next-btn__sparkle" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
+              </svg>
+            </button>
+          </div>
+        </section>
+      </article>
+    </div>
+  </div>
+
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

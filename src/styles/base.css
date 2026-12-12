@@ -1,0 +1,235 @@
+/* ==========================================================================
+   Базовые стили, оболочка и пастельный анимированный фон
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: 'Nunito', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  color: var(--ink-900);
+  background: linear-gradient(155deg, var(--bg-top) 0%, #fff8fc 48%, var(--bg-bottom) 100%);
+  background-attachment: fixed;
+  overflow-x: hidden;
+  transition: background 0.65s var(--ease-smooth);
+}
+
+body.is-modal-open {
+  overflow: hidden;
+}
+
+.page-shell {
+  position: relative;
+  z-index: 1;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 40px 20px 56px;
+}
+
+.icon-inline {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+/* --- Анимированный фон (облачка, лапки, звёздочки) --- */
+.ambient-bg {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.ambient-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(72px);
+  opacity: 0.65;
+  transition: transform 1.2s var(--ease-smooth), background 0.8s ease;
+}
+
+.ambient-blob--pink {
+  width: 440px;
+  height: 440px;
+  top: -120px;
+  left: -100px;
+  background: radial-gradient(circle, #ffb8da 0%, rgba(255, 184, 218, 0) 70%);
+  animation: floatSlow 14s ease-in-out infinite alternate;
+}
+
+.ambient-blob--blue {
+  width: 480px;
+  height: 480px;
+  bottom: -140px;
+  right: -120px;
+  background: radial-gradient(circle, #a6ddff 0%, rgba(166, 221, 255, 0) 70%);
+  animation: floatSlow 17s ease-in-out infinite alternate-reverse;
+}
+
+.ambient-blob--lilac {
+  width: 340px;
+  height: 340px;
+  top: 42%;
+  left: 52%;
+  background: radial-gradient(
+    circle,
+    rgba(255, 200, 232, 0.65) 0%,
+    rgba(166, 221, 255, 0.35) 55%,
+    transparent 75%
+  );
+  animation: floatSlow 20s ease-in-out infinite alternate;
+}
+
+body.theme-apelsin .ambient-blob--pink {
+  transform: translate(60px, 40px) scale(0.95);
+}
+
+body.theme-apelsin .ambient-blob--blue {
+  transform: translate(-80px, -60px) scale(1.12);
+}
+
+.deco {
+  position: absolute;
+  user-select: none;
+}
+
+.deco-cloud {
+  width: 140px;
+  filter: drop-shadow(0 10px 24px rgba(135, 185, 235, 0.16));
+}
+
+.deco-cloud--1 {
+  top: 72px;
+  left: 5%;
+  animation: driftCloud 12s ease-in-out infinite alternate;
+}
+
+.deco-cloud--2 {
+  top: 140px;
+  right: 6%;
+  width: 118px;
+  animation: driftCloud 15s ease-in-out infinite alternate-reverse;
+}
+
+.deco-paw {
+  width: 48px;
+  height: 48px;
+  opacity: 0.16;
+}
+
+.deco-paw--1 {
+  color: var(--pink-400);
+  top: 300px;
+  left: 3.5%;
+  transform: rotate(-20deg);
+  animation: bobGentle 7s ease-in-out infinite;
+}
+
+.deco-paw--2 {
+  color: var(--blue-400);
+  bottom: 110px;
+  right: 4%;
+  transform: rotate(18deg);
+  animation: bobGentle 8.5s ease-in-out infinite reverse;
+}
+
+.deco-sparkle {
+  width: 22px;
+  height: 22px;
+  opacity: 0.55;
+}
+
+.deco-sparkle--1 {
+  color: var(--pink-300);
+  top: 118px;
+  left: 22%;
+  animation: twinkle 3.6s ease-in-out infinite;
+}
+
+.deco-sparkle--2 {
+  color: var(--blue-300);
+  top: 90px;
+  right: 22%;
+  width: 28px;
+  height: 28px;
+  animation: twinkle 4.4s ease-in-out infinite 1s;
+}
+
+.deco-sparkle--3 {
+  color: #f9a8d4;
+  bottom: 220px;
+  left: 8%;
+  width: 18px;
+  height: 18px;
+  animation: twinkle 5s ease-in-out infinite 0.5s;
+}
+
+@keyframes floatSlow {
+  from {
+    transform: translate(0, 0) scale(1);
+  }
+  to {
+    transform: translate(28px, 22px) scale(1.06);
+  }
+}
+
+@keyframes driftCloud {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(22px, -10px);
+  }
+}
+
+@keyframes bobGentle {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-18deg);
+  }
+  50% {
+    transform: translateY(-12px) rotate(-10deg);
+  }
+}
+
+@keyframes twinkle {
+  0%,
+  100% {
+    opacity: 0.35;
+    transform: scale(0.85) rotate(0deg);
+  }
+  50% {
+    opacity: 0.85;
+    transform: scale(1.18) rotate(22deg);
+  }
+}
+
+@media (max-width: 720px) {
+  .page-shell {
+    padding: 26px 14px 44px;
+  }
+
+  .deco-cloud {
+    width: 96px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
