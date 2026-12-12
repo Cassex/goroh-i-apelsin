@@ -1,5 +1,11 @@
+import { ALBUMS } from '../data/albums';
+import { FACTS } from '../data/facts';
+import { authService } from './auth';
 import { supabase } from './supabase';
-import type { AlbumId, PhotoItem } from '../types/album';
+import type { PreparedImage } from '../utils/image';
+import type { AlbumId, FactCategoryId, PhotoItem } from '../types/album';
+
+const STORAGE_BUCKET = 'cat-photos';
 
 interface PhotoRow {
   id: string;
@@ -13,6 +19,13 @@ interface PhotoRow {
   fact_index: number;
   sort_order: number;
   created_at: string;
+}
+
+export interface UploadPhotoInput {
+  readonly album: AlbumId;
+  readonly title: string;
+  readonly caption: string;
+  readonly prepared: PreparedImage;
 }
 
 function mapRowToPhoto(row: PhotoRow): PhotoItem {
@@ -29,6 +42,49 @@ function mapRowToPhoto(row: PhotoRow): PhotoItem {
     sortOrder: row.sort_order,
     createdAt: row.created_at,
   };
+}
+
+function generatePhotoSlug(album: AlbumId): string {
+  const timestamp = Date.now().toString(36);
+  const randomPart =
+    typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function'
+      ? Array.from(crypto.getRandomValues(new Uint8Array(3)), (byte) =>
+          byte.toString(16).padStart(2, '0')
+        ).join('')
+      : Math.random().toString(36).slice(2, 8);
+  return `${album}-${timestamp}-${randomPart}`;
+}
+
+function pickFactIndexForAlbum(album: AlbumId): number {
+  const preferredCategories: readonly FactCategoryId[] =
+    album === 'goroh'
+      ? ['tufts', 'ginger']
+      : album === 'apelsin'
+        ? ['affection', 'ginger']
+        : ['affection', 'ginger', 'tufts'];
+
+  const matchingIndices = FACTS.reduce<number[]>((acc, fact, index) => {
+    if (preferredCategories.includes(fact.category)) {
+      acc.push(index);
+    }
+    return acc;
+  }, []);
+
+  const pool = matchingIndices.length > 0 ? matchingIndices : FACTS.map((_, i) => i);
+  return pool[Math.floor(Math.random() * pool.length)] ?? 0;
+}
+
+function formatUploadError(message: string): string {
+  const lower = message.toLowerCase();
+  if (
+    lower.includes('row-level security') ||
+    lower.includes('permission') ||
+    lower.includes('not authorized') ||
+    lower.includes('jwt')
+  ) {
+    return 'Сессия редактора истекла. Выйди и введи секретный код ещё раз.';
+  }
+  return message;
 }
 
 /**
@@ -48,4 +104,93 @@ export async function fetchAllPhotos(): Promise<PhotoItem[]> {
   }
 
   return ((data ?? []) as PhotoRow[]).map(mapRowToPhoto);
+}
+
+/**
+ * Загружает новое фото в бакет `cat-photos` и добавляет запись в `public.photos`.
+ * При ошибке записи в БД автоматически удаляет загруженный файл из Storage.
+ */
+export async function uploadPhoto(input: UploadPhotoInput): Promise<PhotoItem> {
+  if (!authService.isEditor()) {
+    throw new Error('Для загрузки фотографий нужно войти в режим редактора.');
+  }
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (!sessionData.session) {
+    throw new Error('Сессия редактора не найдена. Войди по секретному коду снова.');
+  }
+
+  const title = input.title.trim();
+  const caption = input.caption.trim();
+  if (!title) {
+    throw new Error('Напиши заголовок для фотографии.');
+  }
+
+  const albumMeta = ALBUMS.find((item) => item.id === input.album);
+  if (!albumMeta) {
+    throw new Error('Выбран неизвестный альбом.');
+  }
+
+  const slug = generatePhotoSlug(input.album);
+  const storagePath = `${slug}.${input.prepared.extension}`;
+
+  // 1. Загружаем сжатый файл в публичный бакет Supabase Storage
+  const { error: uploadError } = await supabase.storage
+    .from(STORAGE_BUCKET)
+    .upload(storagePath, input.prepared.blob, {
+      contentType: input.prepared.mimeType,
+      cacheControl: '31536000',
+      upsert: false,
+    });
+
+  if (uploadError) {
+    throw new Error(`Не удалось загрузить файл: ${formatUploadError(uploadError.message)}`);
+  }
+
+  const {
+    data: { publicUrl },
+  } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(storagePath);
+
+  // 2. Вычисляем следующий sort_order, чтобы новое фото встало в конец выбранного альбома
+  const { data: lastPhoto } = await supabase
+    .from('photos')
+    .select('sort_order')
+    .eq('album', input.album)
+    .order('sort_order', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const nextSortOrder =
+    typeof lastPhoto?.sort_order === 'number' ? lastPhoto.sort_order + 1 : 1;
+
+  // 3. Сохраняем метаданные фотографии в public.photos
+  const { data: insertedRow, error: insertError } = await supabase
+    .from('photos')
+    .insert({
+      slug,
+      album: input.album,
+      storage_path: storagePath,
+      image_url: publicUrl,
+      pet: albumMeta.name,
+      title,
+      caption,
+      fact_index: pickFactIndexForAlbum(input.album),
+      sort_order: nextSortOrder,
+    })
+    .select(
+      'id, slug, album, storage_path, image_url, pet, title, caption, fact_index, sort_order, created_at'
+    )
+    .single();
+
+  if (insertError || !insertedRow) {
+    // Откатываем файл в Storage, чтобы не оставлять «сироту»
+    await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]);
+    throw new Error(
+      `Не удалось сохранить фото в альбом: ${formatUploadError(
+        insertError?.message ?? 'неизвестная ошибка'
+      )}`
+    );
+  }
+
+  return mapRowToPhoto(insertedRow as PhotoRow);
 }

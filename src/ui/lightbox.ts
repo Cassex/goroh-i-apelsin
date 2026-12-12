@@ -136,6 +136,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     petChip.textContent = photo.pet;
     title.textContent = photo.title;
     caption.textContent = photo.caption;
+    caption.hidden = !photo.caption;
 
     activeFactTopic = 'all';
     syncTopicPills();

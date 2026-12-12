@@ -1,0 +1,553 @@
+/* ==========================================================================
+   Карточка «+» в конце сетки и модальное окно загрузки новой фотографии
+   ========================================================================== */
+
+/* --- Карточка с большим плюсиком в конце галереи --- */
+.photo-card--add {
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-height: 290px;
+  padding: 28px 20px;
+  gap: 12px;
+  background: linear-gradient(
+    155deg,
+    rgba(255, 244, 248, 0.82) 0%,
+    rgba(242, 250, 255, 0.86) 100%
+  );
+  border: 2.5px dashed rgba(246, 111, 169, 0.42);
+  box-shadow: 0 12px 30px rgba(154, 114, 168, 0.1);
+}
+
+.photo-card--add:hover,
+.photo-card--add.is-drag-over {
+  transform: translateY(-8px) scale(1.015);
+  border-color: var(--blue-400);
+  background: linear-gradient(
+    155deg,
+    rgba(255, 236, 245, 0.96) 0%,
+    rgba(227, 245, 255, 0.96) 100%
+  );
+  box-shadow: var(--shadow-card-hover);
+}
+
+.photo-card--add:nth-child(even):hover {
+  transform: translateY(-8px) scale(1.015);
+  border-color: var(--blue-400);
+}
+
+.photo-card--add.is-drag-over {
+  border-style: solid;
+  box-shadow:
+    0 0 0 4px rgba(87, 181, 248, 0.25),
+    var(--shadow-card-hover);
+}
+
+.photo-card-add__plus {
+  width: 82px;
+  height: 82px;
+  border-radius: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #ff8ec0 0%, #72c4ff 100%);
+  color: #ffffff;
+  box-shadow:
+    0 14px 28px rgba(246, 111, 169, 0.28),
+    inset 0 2px 0 rgba(255, 255, 255, 0.45);
+  transition:
+    transform 0.45s var(--ease-spring),
+    box-shadow 0.35s ease;
+}
+
+.photo-card-add__plus svg {
+  width: 44px;
+  height: 44px;
+}
+
+.photo-card--add:hover .photo-card-add__plus,
+.photo-card--add.is-drag-over .photo-card-add__plus {
+  transform: scale(1.1) rotate(90deg);
+  box-shadow:
+    0 18px 34px rgba(87, 181, 248, 0.36),
+    inset 0 2px 0 rgba(255, 255, 255, 0.55);
+}
+
+.photo-card-add__title {
+  font-family: 'Comfortaa', 'Nunito', sans-serif;
+  font-size: 1.08rem;
+  font-weight: 700;
+  color: var(--ink-900);
+}
+
+.photo-card-add__hint {
+  max-width: 210px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: var(--ink-500);
+}
+
+/* --- Модальное окно загрузки фотографии --- */
+.upload-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  overflow-y: auto;
+}
+
+.upload-modal[hidden] {
+  display: none;
+}
+
+.upload-modal__backdrop {
+  position: fixed;
+  inset: 0;
+  background: linear-gradient(
+    145deg,
+    rgba(66, 39, 76, 0.48) 0%,
+    rgba(43, 62, 92, 0.52) 100%
+  );
+  backdrop-filter: blur(14px);
+  opacity: 0;
+  transition: opacity 0.28s var(--ease-smooth);
+}
+
+.upload-modal.is-open .upload-modal__backdrop {
+  opacity: 1;
+}
+
+.upload-modal__card {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: 520px;
+  max-height: calc(100dvh - 40px);
+  overflow-y: auto;
+  padding: 26px 26px 24px;
+  border-radius: var(--radius-xl);
+  background: rgba(255, 253, 255, 0.97);
+  border: 2.5px solid #ffffff;
+  box-shadow: var(--shadow-modal);
+  opacity: 0;
+  transform: translateY(18px) scale(0.95);
+  transition:
+    opacity 0.28s var(--ease-smooth),
+    transform 0.42s var(--ease-spring);
+}
+
+.upload-modal.is-open .upload-modal__card {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+.upload-modal__close {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  width: 36px;
+  height: 36px;
+  border: 2px solid #ffffff;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--pink-100), var(--blue-100));
+  color: var(--ink-900);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.34s var(--ease-spring);
+}
+
+.upload-modal__close svg {
+  width: 17px;
+  height: 17px;
+}
+
+.upload-modal__close:hover:not(:disabled) {
+  transform: scale(1.1) rotate(90deg);
+}
+
+.upload-modal__close:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.upload-modal__header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding-right: 36px;
+}
+
+.upload-modal__emblem {
+  width: 46px;
+  height: 46px;
+  flex-shrink: 0;
+  border-radius: 16px;
+  background: linear-gradient(135deg, var(--pink-100) 0%, var(--blue-100) 100%);
+  color: var(--pink-500);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 8px 20px rgba(246, 111, 169, 0.16);
+}
+
+.upload-modal__emblem svg {
+  width: 24px;
+  height: 24px;
+}
+
+.upload-modal__title {
+  margin: 0 0 2px;
+  font-family: 'Comfortaa', 'Nunito', sans-serif;
+  font-size: 1.24rem;
+  color: var(--ink-900);
+}
+
+.upload-modal__subtitle {
+  margin: 0;
+  font-size: 0.86rem;
+  color: var(--ink-500);
+}
+
+.upload-form {
+  display: flex;
+  flex-direction: column;
+  gap: 15px;
+}
+
+.upload-file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* --- Зона выбора файла --- */
+.upload-dropzone {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 28px 18px;
+  border-radius: var(--radius-lg);
+  border: 2.5px dashed rgba(246, 111, 169, 0.45);
+  background: linear-gradient(145deg, var(--pink-50) 0%, var(--blue-50) 100%);
+  color: var(--ink-900);
+  text-align: center;
+  cursor: pointer;
+  transition:
+    border-color 0.25s ease,
+    background 0.25s ease,
+    transform 0.34s var(--ease-spring),
+    box-shadow 0.25s ease;
+}
+
+.upload-dropzone[hidden] {
+  display: none;
+}
+
+.upload-dropzone:hover,
+.upload-dropzone.is-drag-over {
+  border-color: var(--blue-400);
+  background: linear-gradient(145deg, #ffeef6 0%, #e5f5ff 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 26px rgba(87, 181, 248, 0.16);
+}
+
+.upload-dropzone.is-drag-over {
+  border-style: solid;
+}
+
+.upload-dropzone__icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #ff8ec0 0%, #72c4ff 100%);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 10px 22px rgba(246, 111, 169, 0.24);
+}
+
+.upload-dropzone__icon svg {
+  width: 28px;
+  height: 28px;
+}
+
+.upload-dropzone__label {
+  font-family: 'Comfortaa', 'Nunito', sans-serif;
+  font-size: 0.98rem;
+  font-weight: 700;
+  color: var(--ink-900);
+}
+
+.upload-dropzone__hint {
+  font-size: 0.82rem;
+  color: var(--ink-500);
+}
+
+/* --- Предпросмотр выбранного фото --- */
+.upload-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.upload-preview[hidden] {
+  display: none;
+}
+
+.upload-preview__frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  max-height: 240px;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--pink-100), var(--blue-100));
+  border: 2px solid var(--border-soft);
+  box-shadow: 0 10px 24px rgba(154, 114, 168, 0.14);
+}
+
+.upload-preview__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.upload-preview__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.upload-preview__meta {
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: var(--ink-700);
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--blue-50);
+  border: 1.5px solid var(--blue-200);
+}
+
+.upload-preview__change {
+  padding: 6px 13px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid var(--pink-200);
+  background: var(--pink-50);
+  color: var(--pink-500);
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.28s var(--ease-spring), background 0.2s ease;
+}
+
+.upload-preview__change:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: var(--pink-100);
+}
+
+.upload-preview__change:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* --- Поля формы --- */
+.upload-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.upload-field__label {
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: var(--ink-700);
+}
+
+.upload-album-pills {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.upload-album-pill {
+  padding: 9px 10px;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--pink-100);
+  background: #ffffff;
+  color: var(--ink-700);
+  font-family: 'Comfortaa', 'Nunito', sans-serif;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    transform 0.3s var(--ease-spring),
+    border-color 0.2s ease,
+    background 0.25s ease,
+    color 0.25s ease,
+    box-shadow 0.25s ease;
+}
+
+.upload-album-pill:hover:not(.is-active):not(:disabled) {
+  border-color: var(--pink-200);
+  color: var(--ink-900);
+  transform: translateY(-1px);
+}
+
+.upload-album-pill.is-active {
+  border-color: transparent;
+  background: linear-gradient(120deg, #ff8ec0 0%, #72c4ff 100%);
+  color: #ffffff;
+  box-shadow: 0 8px 18px rgba(246, 111, 169, 0.24);
+}
+
+.upload-album-pill:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.upload-input,
+.upload-textarea {
+  width: 100%;
+  padding: 11px 14px;
+  border-radius: var(--radius-md);
+  border: 2px solid var(--pink-100);
+  background: #ffffff;
+  color: var(--ink-900);
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.94rem;
+  font-weight: 700;
+  outline: none;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.upload-textarea {
+  resize: vertical;
+  min-height: 74px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.upload-input:focus,
+.upload-textarea:focus {
+  border-color: var(--blue-400);
+  box-shadow: 0 0 0 4px rgba(87, 181, 248, 0.18);
+}
+
+.upload-input:disabled,
+.upload-textarea:disabled {
+  opacity: 0.65;
+  background: var(--pink-50);
+}
+
+.upload-error {
+  min-height: 20px;
+  margin: 0;
+  font-size: 0.84rem;
+  font-weight: 800;
+  color: #d93c74;
+}
+
+.upload-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.upload-cancel-btn {
+  padding: 11px 18px;
+  border-radius: var(--radius-pill);
+  border: 2px solid var(--border-soft);
+  background: var(--pink-50);
+  color: var(--ink-700);
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.9rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.28s var(--ease-spring), color 0.2s ease;
+}
+
+.upload-cancel-btn:hover:not(:disabled) {
+  transform: translateY(-1px);
+  color: var(--ink-900);
+}
+
+.upload-cancel-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.upload-submit-btn {
+  flex: 1 1 auto;
+  padding: 12px 22px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(120deg, #ff86bc 0%, #6ac2ff 100%);
+  color: #ffffff;
+  font-family: 'Comfortaa', 'Nunito', sans-serif;
+  font-size: 0.94rem;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: 0 10px 24px rgba(246, 111, 169, 0.28);
+  transition: transform 0.34s var(--ease-spring), opacity 0.2s ease, box-shadow 0.25s ease;
+}
+
+.upload-submit-btn:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: 0 14px 28px rgba(87, 181, 248, 0.32);
+}
+
+.upload-submit-btn:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.upload-submit-btn:disabled {
+  opacity: 0.58;
+  cursor: not-allowed;
+}
+
+@media (max-width: 720px) {
+  .photo-card--add {
+    min-height: 240px;
+  }
+
+  .upload-modal {
+    padding: 12px;
+  }
+
+  .upload-modal__card {
+    padding: 22px 18px 20px;
+    border-radius: var(--radius-lg);
+  }
+
+  .upload-album-pills {
+    grid-template-columns: 1fr;
+  }
+
+  .upload-actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
