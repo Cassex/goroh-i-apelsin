@@ -54,6 +54,27 @@
 
   <!-- Главный контейнер -->
   <div class="page-shell">
+    <!-- Панель доступа редактора (для обычных гостей — только компактная кнопка входа) -->
+    <div class="auth-bar">
+      <button type="button" class="auth-trigger" id="authOpenBtn" aria-label="Войти в режим редактирования">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="11" width="16" height="10" rx="3" />
+          <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+        </svg>
+        <span>Вход редактора</span>
+      </button>
+
+      <div class="auth-editor-controls" id="authEditorControls" hidden>
+        <span class="editor-status-pill">
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
+          </svg>
+          <span>Режим редактора</span>
+        </span>
+        <button type="button" class="auth-logout-btn" id="authLogoutBtn">Выйти</button>
+      </div>
+    </div>
+
     <header class="hero">
       <div class="hero__sticker-pill">
         <svg class="icon-inline" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -102,7 +123,15 @@
         <h2 class="album-banner__title" id="albumTitle"></h2>
         <p class="album-banner__desc" id="albumDesc"></p>
       </div>
-      <div class="album-banner__counter" id="albumCounter"></div>
+      <div class="album-banner__actions">
+        <div class="album-banner__counter" id="albumCounter"></div>
+        <button type="button" class="editor-add-btn" id="editorAddPhotoBtn" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+          <span>Добавить фото</span>
+        </button>
+      </div>
     </section>
 
     <!-- Сетка фотографий -->
@@ -224,6 +253,70 @@
       </article>
     </div>
   </div>
+
+  <!-- Модальное окно ввода секретного кода редактора -->
+  <div
+    class="auth-modal"
+    id="authModal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="authModalTitle"
+    hidden
+  >
+    <div class="auth-modal__backdrop" id="authModalBackdrop"></div>
+    <div class="auth-modal__card" id="authModalCard">
+      <button type="button" class="auth-modal__close" id="authModalClose" aria-label="Закрыть окно входа">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+          <path d="M6 6L18 18M18 6L6 18" />
+        </svg>
+      </button>
+
+      <div class="auth-modal__emblem" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="8.5" cy="14.5" r="4.5" />
+          <path d="M11.7 11.3L19 4M16 7l2.5 2.5M18 5l2.5 2.5" />
+        </svg>
+      </div>
+
+      <h2 class="auth-modal__title" id="authModalTitle">Секретный код редактора</h2>
+      <p class="auth-modal__desc">
+        Гости могут свободно смотреть альбомы. Введи секретный код, чтобы открыть доступ к добавлению и редактированию фото.
+      </p>
+
+      <form class="auth-form" id="authForm" novalidate>
+        <div class="auth-input-wrap">
+          <input
+            type="password"
+            class="auth-input"
+            id="authCodeInput"
+            placeholder="Введи секретный код..."
+            autocomplete="current-password"
+            required
+          />
+          <button
+            type="button"
+            class="auth-toggle-vis"
+            id="authToggleVis"
+            aria-label="Показать или скрыть код"
+            aria-pressed="false"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M2 12s3.8-6 10-6 10 6 10 6-3.8 6-10 6S2 12 2 12z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
+        </div>
+
+        <p class="auth-error" id="authError" role="alert"></p>
+        <button type="submit" class="auth-submit" id="authSubmitBtn">Открыть доступ</button>
+      </form>
+
+      <p class="auth-mode-note" id="authModeNote"></p>
+    </div>
+  </div>
+
+  <!-- Всплывающее уведомление -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
   <script type="module" src="/src/main.ts"></script>
 </body>
