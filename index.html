@@ -315,6 +315,105 @@
     </div>
   </div>
 
+  <!-- Модальное окно загрузки новой фотографии -->
+  <div
+    class="upload-modal"
+    id="uploadModal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="uploadModalTitle"
+    hidden
+  >
+    <div class="upload-modal__backdrop" id="uploadModalBackdrop"></div>
+    <div class="upload-modal__card" id="uploadModalCard">
+      <button type="button" class="upload-modal__close" id="uploadModalClose" aria-label="Закрыть окно загрузки">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+          <path d="M6 6L18 18M18 6L6 18" />
+        </svg>
+      </button>
+
+      <div class="upload-modal__header">
+        <div class="upload-modal__emblem" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="5" width="18" height="14" rx="3" />
+            <circle cx="9" cy="10.5" r="1.5" />
+            <path d="M21 15l-4.5-4.5a2 2 0 0 0-2.8 0L6 18.2" />
+          </svg>
+        </div>
+        <div>
+          <h2 class="upload-modal__title" id="uploadModalTitle">Новое фото котиков</h2>
+          <p class="upload-modal__subtitle">Выбери снимок с устройства — мы аккуратно сожмём его перед загрузкой</p>
+        </div>
+      </div>
+
+      <form class="upload-form" id="uploadForm" novalidate>
+        <input
+          type="file"
+          class="upload-file-input"
+          id="uploadFileInput"
+          accept="image/jpeg,image/png,image/webp,image/*"
+        />
+
+        <button type="button" class="upload-dropzone" id="uploadDropzone">
+          <span class="upload-dropzone__icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+          </span>
+          <span class="upload-dropzone__label">Выбрать фото с устройства</span>
+          <span class="upload-dropzone__hint">или перетащи сюда · JPEG, PNG, WebP</span>
+        </button>
+
+        <div class="upload-preview" id="uploadPreview" hidden>
+          <div class="upload-preview__frame">
+            <img class="upload-preview__img" id="uploadPreviewImg" alt="Предпросмотр выбранного фото" />
+          </div>
+          <div class="upload-preview__bar">
+            <span class="upload-preview__meta" id="uploadPreviewMeta"></span>
+            <button type="button" class="upload-preview__change" id="uploadChangeFileBtn">Другое фото</button>
+          </div>
+        </div>
+
+        <div class="upload-field">
+          <span class="upload-field__label">Альбом</span>
+          <div class="upload-album-pills" id="uploadAlbumPills" role="group" aria-label="Выбор альбома для загрузки"></div>
+        </div>
+
+        <label class="upload-field" for="uploadTitleInput">
+          <span class="upload-field__label">Заголовок</span>
+          <input
+            type="text"
+            class="upload-input"
+            id="uploadTitleInput"
+            placeholder="Например: Солнечный сон на подушке"
+            maxlength="80"
+            required
+          />
+        </label>
+
+        <label class="upload-field" for="uploadCaptionInput">
+          <span class="upload-field__label">Подпись (необязательно)</span>
+          <textarea
+            class="upload-textarea"
+            id="uploadCaptionInput"
+            rows="2"
+            maxlength="240"
+            placeholder="Уютная история про этот кадр..."
+          ></textarea>
+        </label>
+
+        <p class="upload-error" id="uploadError" role="alert"></p>
+
+        <div class="upload-actions">
+          <button type="button" class="upload-cancel-btn" id="uploadCancelBtn">Отмена</button>
+          <button type="submit" class="upload-submit-btn" id="uploadSubmitBtn" disabled>
+            Добавить в альбом
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
   <!-- Всплывающее уведомление -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 

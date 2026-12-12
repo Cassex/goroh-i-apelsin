@@ -1,4 +1,5 @@
 import { ALBUMS } from '../data/albums';
+import { authService } from '../services/auth';
 import { fetchAllPhotos } from '../services/photos';
 import {
   animateAlbumEnter,
@@ -9,13 +10,16 @@ import { PAW_STICKER_SVG } from './icons';
 import type { Album, AlbumId, PhotoItem } from '../types/album';
 
 export interface GalleryController {
+  getActiveAlbumId(): AlbumId;
   getCurrentPhotos(): PhotoItem[];
   findCardByPhotoId(photoId: string): HTMLButtonElement | null;
+  appendUploadedPhoto(photo: PhotoItem): void;
   refreshPhotos(): Promise<void>;
 }
 
 interface GalleryOptions {
   onOpenPhoto: (photos: PhotoItem[], index: number, cardEl: HTMLButtonElement) => void;
+  onRequestAddPhoto: (albumId: AlbumId, initialFile?: File) => void;
 }
 
 function requireElement<T extends HTMLElement>(id: string): T {
@@ -24,6 +28,15 @@ function requireElement<T extends HTMLElement>(id: string): T {
     throw new Error(`Required DOM element #${id} not found`);
   }
   return el as T;
+}
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 }
 
 export function initGallery(options: GalleryOptions): GalleryController {
@@ -38,6 +51,8 @@ export function initGallery(options: GalleryOptions): GalleryController {
 
   let activeAlbumId: AlbumId = ALBUMS[0].id;
   let isSwitching = false;
+  let hasLoaded = false;
+  let isEditor = authService.isEditor();
   let allPhotos: PhotoItem[] = [];
   let currentPhotos: PhotoItem[] = [];
 
@@ -117,7 +132,7 @@ export function initGallery(options: GalleryOptions): GalleryController {
     box.className = 'gallery-state';
     box.innerHTML = `
       <p class="gallery-state__title">Упс, котики временно спрятались</p>
-      <p class="gallery-state__desc">${message}</p>
+      <p class="gallery-state__desc">${escapeHtml(message)}</p>
       <button type="button" class="gallery-state__retry">Попробовать снова</button>
     `;
     const retryBtn = box.querySelector<HTMLButtonElement>('.gallery-state__retry');
@@ -134,12 +149,20 @@ export function initGallery(options: GalleryOptions): GalleryController {
     card.dataset.photoId = photo.id;
     card.setAttribute('aria-label', `${photo.pet}: ${photo.title}. Открыть фото`);
 
+    const safeSrc = escapeHtml(photo.src);
+    const safePet = escapeHtml(photo.pet);
+    const safeTitle = escapeHtml(photo.title);
+    const safeCaption = escapeHtml(photo.caption);
+    const captionMarkup = photo.caption
+      ? `<p class="photo-card__caption">${safeCaption}</p>`
+      : '';
+
     card.innerHTML = `
       <div class="photo-card__frame">
         <img
           class="photo-card__img"
-          src="${photo.src}"
-          alt="${photo.pet} — ${photo.title}"
+          src="${safeSrc}"
+          alt="${safePet} — ${safeTitle}"
           loading="lazy"
           decoding="async"
         />
@@ -147,11 +170,11 @@ export function initGallery(options: GalleryOptions): GalleryController {
       </div>
       <div class="photo-card__body">
         <div class="photo-card__top">
-          <span class="pet-chip pet-chip--${photo.album}">${photo.pet}</span>
+          <span class="pet-chip pet-chip--${photo.album}">${safePet}</span>
           <span class="photo-card__open-hint">Открыть ✦</span>
         </div>
-        <h3 class="photo-card__title">${photo.title}</h3>
-        <p class="photo-card__caption">${photo.caption}</p>
+        <h3 class="photo-card__title">${safeTitle}</h3>
+        ${captionMarkup}
       </div>
     `;
 
@@ -162,6 +185,81 @@ export function initGallery(options: GalleryOptions): GalleryController {
     return card;
   }
 
+  function createAddPhotoCard(): HTMLButtonElement {
+    const card = document.createElement('button');
+    card.type = 'button';
+    card.className = 'photo-card photo-card--add';
+    card.id = 'galleryAddPhotoCard';
+    card.setAttribute('aria-label', 'Добавить новую фотографию с устройства');
+
+    card.innerHTML = `
+      <span class="photo-card-add__plus" aria-hidden="true">
+        <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="4.2" stroke-linecap="round">
+          <path d="M24 10v28M10 24h28" />
+        </svg>
+      </span>
+      <span class="photo-card-add__title">Добавить фото</span>
+      <span class="photo-card-add__hint">Нажми или перетащи файл с устройства</span>
+    `;
+
+    card.addEventListener('click', () => {
+      spawnSparkles(card);
+      options.onRequestAddPhoto(activeAlbumId);
+    });
+
+    card.addEventListener('dragover', (event) => {
+      event.preventDefault();
+      card.classList.add('is-drag-over');
+    });
+
+    card.addEventListener('dragleave', (event) => {
+      if (!card.contains(event.relatedTarget as Node | null)) {
+        card.classList.remove('is-drag-over');
+      }
+    });
+
+    card.addEventListener('drop', (event) => {
+      event.preventDefault();
+      card.classList.remove('is-drag-over');
+      const file = event.dataTransfer?.files?.[0];
+      if (file) {
+        spawnSparkles(card);
+        options.onRequestAddPhoto(activeAlbumId, file);
+      }
+    });
+
+    return card;
+  }
+
+  function syncAddCardInGrid(): void {
+    if (!hasLoaded) return;
+
+    const existingAddCard = grid.querySelector<HTMLButtonElement>('.photo-card--add');
+    const existingEmptyState = grid.querySelector<HTMLDivElement>('.gallery-state');
+
+    if (isEditor) {
+      if (existingEmptyState && currentPhotos.length === 0) {
+        existingEmptyState.remove();
+      }
+      if (!existingAddCard) {
+        const addCard = createAddPhotoCard();
+        grid.appendChild(addCard);
+        animateAlbumEnter([addCard], 0);
+      }
+    } else {
+      existingAddCard?.remove();
+      if (currentPhotos.length === 0 && !grid.querySelector('.gallery-state')) {
+        const empty = document.createElement('div');
+        empty.className = 'gallery-state';
+        empty.innerHTML = `
+          <p class="gallery-state__title">В этом альбоме пока пусто</p>
+          <p class="gallery-state__desc">Скоро здесь появятся новые фото котиков!</p>
+        `;
+        grid.appendChild(empty);
+      }
+    }
+  }
+
   function renderAlbum(albumId: AlbumId, direction: number): void {
     const album = ALBUMS.find((item) => item.id === albumId) ?? ALBUMS[0];
     currentPhotos = getPhotosForAlbum(album.id);
@@ -169,7 +267,7 @@ export function initGallery(options: GalleryOptions): GalleryController {
     updateBanner(album, `${currentPhotos.length} фото`, direction !== 0);
 
     grid.innerHTML = '';
-    if (currentPhotos.length === 0) {
+    if (currentPhotos.length === 0 && !isEditor) {
       const empty = document.createElement('div');
       empty.className = 'gallery-state';
       empty.innerHTML = `
@@ -184,13 +282,21 @@ export function initGallery(options: GalleryOptions): GalleryController {
     currentPhotos.forEach((photo, index) => {
       fragment.appendChild(createPhotoCard(photo, index));
     });
+
+    if (isEditor) {
+      fragment.appendChild(createAddPhotoCard());
+    }
+
     grid.appendChild(fragment);
 
     const cards = grid.querySelectorAll<HTMLElement>('.photo-card');
     animateAlbumEnter(cards, direction);
   }
 
-  async function switchAlbum(nextAlbumId: AlbumId, clickedBtn: HTMLButtonElement): Promise<void> {
+  async function switchAlbum(
+    nextAlbumId: AlbumId,
+    clickedBtn?: HTMLButtonElement | null
+  ): Promise<void> {
     if (nextAlbumId === activeAlbumId || isSwitching) return;
     isSwitching = true;
 
@@ -207,13 +313,55 @@ export function initGallery(options: GalleryOptions): GalleryController {
     });
 
     updateGlider();
-    spawnSparkles(clickedBtn);
+    if (clickedBtn) {
+      spawnSparkles(clickedBtn);
+    }
 
     const currentCards = grid.querySelectorAll<HTMLElement>('.photo-card');
     await animateAlbumExit(currentCards, direction);
 
     renderAlbum(nextAlbumId, direction);
     isSwitching = false;
+  }
+
+  function appendUploadedPhoto(photo: PhotoItem): void {
+    allPhotos = [...allPhotos, photo];
+    updateTabCounts();
+
+    if (photo.album !== activeAlbumId) {
+      const targetTab = switcher.querySelector<HTMLButtonElement>(
+        `.album-tab[data-album="${photo.album}"]`
+      );
+      void switchAlbum(photo.album, targetTab).then(() => {
+        const addedCard = grid.querySelector<HTMLButtonElement>(
+          `.photo-card[data-photo-id="${photo.id}"]`
+        );
+        addedCard?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+      return;
+    }
+
+    const album = ALBUMS.find((item) => item.id === activeAlbumId) ?? ALBUMS[0];
+    currentPhotos = getPhotosForAlbum(activeAlbumId);
+    updateBanner(album, `${currentPhotos.length} фото`, true);
+
+    grid.querySelector('.gallery-state')?.remove();
+
+    const newIndex = currentPhotos.length - 1;
+    const newCard = createPhotoCard(photo, newIndex);
+    const addCard = grid.querySelector<HTMLButtonElement>('.photo-card--add');
+
+    if (addCard) {
+      grid.insertBefore(newCard, addCard);
+    } else {
+      grid.appendChild(newCard);
+    }
+
+    animateAlbumEnter([newCard], 1);
+    requestAnimationFrame(() => {
+      newCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      spawnSparkles(newCard);
+    });
   }
 
   function renderTabs(): void {
@@ -246,6 +394,7 @@ export function initGallery(options: GalleryOptions): GalleryController {
     }
     try {
       allPhotos = await fetchAllPhotos();
+      hasLoaded = true;
       updateTabCounts();
       renderAlbum(activeAlbumId, 0);
     } catch (err) {
@@ -254,6 +403,15 @@ export function initGallery(options: GalleryOptions): GalleryController {
       renderErrorState(msg);
     }
   }
+
+  // Подписываемся на смену режима редактора, чтобы карточка с плюсиком появлялась и исчезала мгновенно
+  authService.subscribe((state) => {
+    const nextIsEditor = state.role === 'editor';
+    if (nextIsEditor !== isEditor) {
+      isEditor = nextIsEditor;
+      syncAddCardInGrid();
+    }
+  });
 
   // Инициализация
   renderTabs();
@@ -266,9 +424,11 @@ export function initGallery(options: GalleryOptions): GalleryController {
   }
 
   return {
+    getActiveAlbumId: () => activeAlbumId,
     getCurrentPhotos: () => currentPhotos,
     findCardByPhotoId: (photoId: string) =>
       grid.querySelector<HTMLButtonElement>(`.photo-card[data-photo-id="${photoId}"]`),
+    appendUploadedPhoto,
     refreshPhotos: () => loadPhotos(false),
   };
 }

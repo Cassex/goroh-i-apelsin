@@ -91,7 +91,8 @@ export function initAuthUI(options: AuthUIOptions = {}): AuthUIController {
       if (!isModalOpen) {
         modal.hidden = true;
         const lightbox = document.getElementById('lightbox');
-        if (!lightbox || lightbox.hidden) {
+        const uploadModal = document.getElementById('uploadModal');
+        if ((!lightbox || lightbox.hidden) && (!uploadModal || uploadModal.hidden)) {
           document.body.classList.remove('is-modal-open');
         }
       }
