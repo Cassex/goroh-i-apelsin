@@ -12,12 +12,13 @@ const MAX_FAILED_ATTEMPTS = 4;
 const COOLDOWN_MS = 10_000;
 
 /**
- * Хэш SHA-256 для локального демо-кода (`goroh-apelsin`), если не заданы
- * VITE_SUPABASE_URL / VITE_OWNER_CODE_HASH. В продакшене используйте
- * серверную проверку через Supabase Edge Function (`supabase/functions/verify-secret-code`).
+ * Хэш SHA-256 секретного кода редактора для локального режима (если не заданы
+ * VITE_SUPABASE_URL / VITE_OWNER_CODE_HASH). Сам код в исходниках не хранится.
+ * В продакшене рекомендуется серверная проверка через Supabase Edge Function
+ * (`supabase/functions/verify-secret-code`).
  */
 const DEFAULT_DEV_CODE_HASH =
-  '40aea5bb70f6ad0caaa3c353c98b36f1ac416f4aba2d50beec802f08409cb07c';
+  'ceae0521466abf082387bbc33bbc6091a981350fba0b729f05385b89c48302b3';
 
 interface EdgeVerifyResponse {
   access_token?: string;
