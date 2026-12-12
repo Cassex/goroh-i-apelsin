@@ -214,6 +214,33 @@
         <div class="lightbox__caption-block" id="lightboxCaptionBlock">
           <div class="lightbox__meta-row">
             <span class="pet-chip" id="lightboxPet"></span>
+            <button
+              type="button"
+              class="lightbox__delete-btn"
+              id="lightboxDeleteBtn"
+              aria-label="Удалить фотографию"
+              hidden
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M3 6h18" />
+                <path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6" />
+                <path d="M19 6l-1 13.5A2 2 0 0 1 16 21H8a2 2 0 0 1-2-1.5L5 6" />
+                <path d="M10 11v6M14 11v6" />
+              </svg>
+              <span>Удалить</span>
+            </button>
+          </div>
+          <div class="lightbox__delete-confirm" id="lightboxDeleteConfirm" hidden>
+            <p class="lightbox__delete-prompt">Удалить это фото из альбома?</p>
+            <div class="lightbox__delete-actions">
+              <button type="button" class="lightbox__delete-cancel" id="lightboxDeleteCancel">
+                Отмена
+              </button>
+              <button type="button" class="lightbox__delete-submit" id="lightboxDeleteConfirmBtn">
+                Удалить
+              </button>
+            </div>
+            <p class="lightbox__delete-error" id="lightboxDeleteError" role="alert" hidden></p>
           </div>
           <h3 class="lightbox__title" id="lightboxTitle"></h3>
           <p class="lightbox__caption" id="lightboxCaption"></p>

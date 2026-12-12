@@ -14,6 +14,7 @@ export interface GalleryController {
   getCurrentPhotos(): PhotoItem[];
   findCardByPhotoId(photoId: string): HTMLButtonElement | null;
   appendUploadedPhoto(photo: PhotoItem): void;
+  removePhoto(photoId: string): void;
   refreshPhotos(): Promise<void>;
 }
 
@@ -142,7 +143,7 @@ export function initGallery(options: GalleryOptions): GalleryController {
     grid.appendChild(box);
   }
 
-  function createPhotoCard(photo: PhotoItem, index: number): HTMLButtonElement {
+  function createPhotoCard(photo: PhotoItem): HTMLButtonElement {
     const card = document.createElement('button');
     card.type = 'button';
     card.className = 'photo-card';
@@ -179,7 +180,10 @@ export function initGallery(options: GalleryOptions): GalleryController {
     `;
 
     card.addEventListener('click', () => {
-      options.onOpenPhoto(currentPhotos, index, card);
+      const currentIndex = currentPhotos.findIndex((item) => item.id === photo.id);
+      if (currentIndex >= 0) {
+        options.onOpenPhoto(currentPhotos, currentIndex, card);
+      }
     });
 
     return card;
@@ -279,8 +283,8 @@ export function initGallery(options: GalleryOptions): GalleryController {
     }
 
     const fragment = document.createDocumentFragment();
-    currentPhotos.forEach((photo, index) => {
-      fragment.appendChild(createPhotoCard(photo, index));
+    currentPhotos.forEach((photo) => {
+      fragment.appendChild(createPhotoCard(photo));
     });
 
     if (isEditor) {
@@ -347,8 +351,7 @@ export function initGallery(options: GalleryOptions): GalleryController {
 
     grid.querySelector('.gallery-state')?.remove();
 
-    const newIndex = currentPhotos.length - 1;
-    const newCard = createPhotoCard(photo, newIndex);
+    const newCard = createPhotoCard(photo);
     const addCard = grid.querySelector<HTMLButtonElement>('.photo-card--add');
 
     if (addCard) {
@@ -362,6 +365,21 @@ export function initGallery(options: GalleryOptions): GalleryController {
       newCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
       spawnSparkles(newCard);
     });
+  }
+
+  function removePhoto(photoId: string): void {
+    allPhotos = allPhotos.filter((item) => item.id !== photoId);
+    updateTabCounts();
+
+    currentPhotos = getPhotosForAlbum(activeAlbumId);
+    grid.querySelector<HTMLButtonElement>(`.photo-card[data-photo-id="${photoId}"]`)?.remove();
+
+    const album = ALBUMS.find((item) => item.id === activeAlbumId) ?? ALBUMS[0];
+    updateBanner(album, `${currentPhotos.length} фото`, true);
+
+    if (currentPhotos.length === 0 && !isEditor) {
+      syncAddCardInGrid();
+    }
   }
 
   function renderTabs(): void {
@@ -429,6 +447,7 @@ export function initGallery(options: GalleryOptions): GalleryController {
     findCardByPhotoId: (photoId: string) =>
       grid.querySelector<HTMLButtonElement>(`.photo-card[data-photo-id="${photoId}"]`),
     appendUploadedPhoto,
+    removePhoto,
     refreshPhotos: () => loadPhotos(false),
   };
 }
