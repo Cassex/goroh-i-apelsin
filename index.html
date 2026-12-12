@@ -369,7 +369,7 @@
         </div>
         <div>
           <h2 class="upload-modal__title" id="uploadModalTitle">Новое фото котиков</h2>
-          <p class="upload-modal__subtitle">Выбери снимок с устройства — мы аккуратно сожмём его перед загрузкой</p>
+          <p class="upload-modal__subtitle">Выбери снимок — ИИ сам придумает название и описание ✦</p>
         </div>
       </div>
 
@@ -406,28 +406,119 @@
           <div class="upload-album-pills" id="uploadAlbumPills" role="group" aria-label="Выбор альбома для загрузки"></div>
         </div>
 
-        <label class="upload-field" for="uploadTitleInput">
-          <span class="upload-field__label">Заголовок</span>
-          <input
-            type="text"
-            class="upload-input"
-            id="uploadTitleInput"
-            placeholder="Например: Солнечный сон на подушке"
-            maxlength="80"
-            required
-          />
-        </label>
+        <!-- Сгенерированные ИИ название и описание (текст без полей ввода + иконка редактирования) -->
+        <div class="upload-ai-section" id="uploadAiSection" hidden>
+          <div class="upload-ai-header">
+            <span class="upload-ai-badge" id="uploadAiStatus">✦ Подпись от ИИ</span>
+            <button
+              type="button"
+              class="upload-ai-regen-btn"
+              id="uploadRegenerateBtn"
+              aria-label="Сгенерировать название и описание заново"
+              title="Сгенерировать заново"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 12a9 9 0 1 1-2.64-6.36" />
+                <path d="M21 3v6h-6" />
+              </svg>
+            </button>
+          </div>
 
-        <label class="upload-field" for="uploadCaptionInput">
-          <span class="upload-field__label">Подпись (необязательно)</span>
-          <textarea
-            class="upload-textarea"
-            id="uploadCaptionInput"
-            rows="2"
-            maxlength="240"
-            placeholder="Уютная история про этот кадр..."
-          ></textarea>
-        </label>
+          <!-- Название -->
+          <div class="upload-meta-block">
+            <span class="upload-field__label">Название</span>
+
+            <div class="upload-ai-skeleton-wrap" id="uploadTitleSkeleton" hidden aria-hidden="true">
+              <div class="upload-ai-skeleton upload-ai-skeleton--title skeleton-shimmer"></div>
+            </div>
+
+            <div class="upload-meta-row" id="uploadTitleViewRow">
+              <p class="upload-meta-text upload-meta-text--title" id="uploadTitleText"></p>
+              <button
+                type="button"
+                class="upload-edit-icon-btn"
+                id="uploadTitleEditBtn"
+                aria-label="Редактировать название"
+                title="Редактировать название"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="upload-meta-edit-row" id="uploadTitleEditRow" hidden>
+              <input
+                type="text"
+                class="upload-input upload-inline-input"
+                id="uploadTitleInput"
+                placeholder="Например: Солнечный сон на подушке"
+                maxlength="80"
+                aria-label="Название фотографии"
+              />
+              <button
+                type="button"
+                class="upload-edit-icon-btn upload-edit-icon-btn--confirm"
+                id="uploadTitleDoneBtn"
+                aria-label="Сохранить название"
+                title="Готово"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 13l4 4L19 7" />
+                </svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Описание -->
+          <div class="upload-meta-block">
+            <span class="upload-field__label">Описание</span>
+
+            <div class="upload-ai-skeleton-wrap" id="uploadCaptionSkeleton" hidden aria-hidden="true">
+              <div class="upload-ai-skeleton upload-ai-skeleton--line skeleton-shimmer"></div>
+              <div class="upload-ai-skeleton upload-ai-skeleton--line-short skeleton-shimmer"></div>
+            </div>
+
+            <div class="upload-meta-row upload-meta-row--multiline" id="uploadCaptionViewRow">
+              <p class="upload-meta-text upload-meta-text--caption" id="uploadCaptionText"></p>
+              <button
+                type="button"
+                class="upload-edit-icon-btn"
+                id="uploadCaptionEditBtn"
+                aria-label="Редактировать описание"
+                title="Редактировать описание"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 20h9" />
+                  <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
+                </svg>
+              </button>
+            </div>
+
+            <div class="upload-meta-edit-row upload-meta-edit-row--multiline" id="uploadCaptionEditRow" hidden>
+              <textarea
+                class="upload-textarea upload-inline-textarea"
+                id="uploadCaptionInput"
+                rows="2"
+                maxlength="240"
+                placeholder="Уютная история про этот кадр..."
+                aria-label="Описание фотографии"
+              ></textarea>
+              <button
+                type="button"
+                class="upload-edit-icon-btn upload-edit-icon-btn--confirm"
+                id="uploadCaptionDoneBtn"
+                aria-label="Сохранить описание"
+                title="Готово"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M5 13l4 4L19 7" />
+                </svg>
+              </button>
+            </div>
+          </div>
+        </div>
 
         <p class="upload-error" id="uploadError" role="alert"></p>
 
