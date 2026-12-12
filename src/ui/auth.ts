@@ -62,9 +62,7 @@ export function initAuthUI(options: AuthUIOptions = {}): AuthUIController {
     addPhotoBtn.hidden = !isEditor;
 
     modeNote.textContent =
-      state.mode === 'supabase-edge'
-        ? 'Проверка кода выполняется защищённо на сервере Supabase.'
-        : 'Локальный режим проверки кода (SHA-256). Для продакшена подключи Supabase Edge Function.';
+      'Проверка кода выполняется защищённо на сервере Supabase с выдачей JWT-сессии.';
   }
 
   function openModal(): void {
@@ -92,7 +90,6 @@ export function initAuthUI(options: AuthUIOptions = {}): AuthUIController {
     window.setTimeout(() => {
       if (!isModalOpen) {
         modal.hidden = true;
-        // Снимаем блокировку скролла только если лайтбокс не открыт
         const lightbox = document.getElementById('lightbox');
         if (!lightbox || lightbox.hidden) {
           document.body.classList.remove('is-modal-open');
@@ -141,8 +138,8 @@ export function initAuthUI(options: AuthUIOptions = {}): AuthUIController {
     }
   });
 
-  logoutBtn.addEventListener('click', () => {
-    authService.signOut();
+  logoutBtn.addEventListener('click', async () => {
+    await authService.signOut();
     showToast('Режим редактора отключён — только просмотр');
   });
 
@@ -150,7 +147,7 @@ export function initAuthUI(options: AuthUIOptions = {}): AuthUIController {
     if (options.onAddPhotoClick) {
       options.onAddPhotoClick();
     } else {
-      showToast('Форма загрузки новых фото в Supabase — следующий шаг ✦');
+      showToast('Все фото уже в Supabase — форма добавления будет следующим шагом ✦');
     }
   });
 

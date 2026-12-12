@@ -1,24 +1,10 @@
-import type {
-  AuthChangeListener,
-  AuthProviderMode,
-  AuthSession,
-  AuthState,
-  AuthVerifyResult,
-} from '../types/auth';
+import type { Session } from '@supabase/supabase-js';
+import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config/supabase';
+import { supabase } from './supabase';
+import type { AuthChangeListener, AuthState, AuthVerifyResult } from '../types/auth';
 
-const STORAGE_KEY = 'goroh_apelsin_editor_session_v1';
-const LOCAL_SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 7; // 7 дней
 const MAX_FAILED_ATTEMPTS = 4;
 const COOLDOWN_MS = 10_000;
-
-/**
- * Хэш SHA-256 секретного кода редактора для локального режима (если не заданы
- * VITE_SUPABASE_URL / VITE_OWNER_CODE_HASH). Сам код в исходниках не хранится.
- * В продакшене рекомендуется серверная проверка через Supabase Edge Function
- * (`supabase/functions/verify-secret-code`).
- */
-const DEFAULT_DEV_CODE_HASH =
-  'ceae0521466abf082387bbc33bbc6091a981350fba0b729f05385b89c48302b3';
 
 interface EdgeVerifyResponse {
   access_token?: string;
@@ -27,71 +13,46 @@ interface EdgeVerifyResponse {
   error?: string;
 }
 
-async function sha256Hex(input: string): Promise<string> {
-  const bytes = new TextEncoder().encode(input);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', bytes);
-  return Array.from(new Uint8Array(hashBuffer))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-function timingSafeEqual(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
+function isEditorSession(session: Session | null): boolean {
+  const role = session?.user?.app_metadata?.role;
+  return role === 'editor';
 }
 
 export class AuthService {
-  private readonly supabaseUrl: string;
-  private readonly supabaseAnonKey: string;
-  private readonly localCodeHash: string;
-  private readonly mode: AuthProviderMode;
-
-  private session: AuthSession | null = null;
+  private state: AuthState = { role: 'viewer', isReady: false };
   private failedAttempts = 0;
   private lockedUntil = 0;
   private readonly listeners = new Set<AuthChangeListener>();
 
   constructor() {
-    this.supabaseUrl = (import.meta.env.VITE_SUPABASE_URL ?? '').trim().replace(/\/+$/, '');
-    this.supabaseAnonKey = (import.meta.env.VITE_SUPABASE_ANON_KEY ?? '').trim();
-    this.localCodeHash = (import.meta.env.VITE_OWNER_CODE_HASH ?? DEFAULT_DEV_CODE_HASH)
-      .trim()
-      .toLowerCase();
+    void this.initSession();
+    supabase.auth.onAuthStateChange((_event, session) => {
+      this.setState({
+        role: isEditorSession(session) ? 'editor' : 'viewer',
+        isReady: true,
+      });
+    });
+  }
 
-    this.mode =
-      this.supabaseUrl.length > 0 && this.supabaseAnonKey.length > 0
-        ? 'supabase-edge'
-        : 'local-hash';
-
-    this.session = this.restoreSession();
+  private async initSession(): Promise<void> {
+    const { data } = await supabase.auth.getSession();
+    this.setState({
+      role: isEditorSession(data.session) ? 'editor' : 'viewer',
+      isReady: true,
+    });
   }
 
   public getState(): AuthState {
-    if (this.session && Date.now() >= this.session.expiresAt) {
-      this.clearSession();
-    }
-    return {
-      role: this.session ? 'editor' : 'viewer',
-      mode: this.mode,
-      session: this.session,
-    };
+    return this.state;
   }
 
   public isEditor(): boolean {
-    return this.getState().role === 'editor';
-  }
-
-  public getAccessToken(): string | null {
-    return this.getState().session?.accessToken ?? null;
+    return this.state.role === 'editor';
   }
 
   public subscribe(listener: AuthChangeListener): () => void {
     this.listeners.add(listener);
-    listener(this.getState());
+    listener(this.state);
     return () => {
       this.listeners.delete(listener);
     };
@@ -113,18 +74,53 @@ export class AuthService {
       return { ok: false, error: 'Введи секретный код.' };
     }
 
-    const result =
-      this.mode === 'supabase-edge'
-        ? await this.verifyViaSupabaseEdge(code)
-        : await this.verifyLocallyByHash(code);
+    try {
+      const response = await fetch(`${SUPABASE_URL}/functions/v1/verify-secret-code`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+          Authorization: `Bearer ${SUPABASE_PUBLISHABLE_KEY}`,
+        },
+        body: JSON.stringify({ code }),
+      });
 
-    if (result.ok) {
+      const payload = (await response.json().catch(() => ({}))) as EdgeVerifyResponse;
+
+      if (!response.ok || !payload.access_token || !payload.refresh_token) {
+        return this.recordFailure(payload.error || 'Неверный секретный код.');
+      }
+
+      const { error: sessionError } = await supabase.auth.setSession({
+        access_token: payload.access_token,
+        refresh_token: payload.refresh_token,
+      });
+
+      if (sessionError) {
+        return {
+          ok: false,
+          error: 'Не удалось активировать сессию редактора. Попробуй ещё раз.',
+        };
+      }
+
       this.failedAttempts = 0;
       this.lockedUntil = 0;
-      this.notify();
+      this.setState({ role: 'editor', isReady: true });
       return { ok: true };
+    } catch {
+      return {
+        ok: false,
+        error: 'Не удалось связаться с сервером авторизации. Проверь интернет.',
+      };
     }
+  }
 
+  public async signOut(): Promise<void> {
+    await supabase.auth.signOut();
+    this.setState({ role: 'viewer', isReady: true });
+  }
+
+  private recordFailure(message: string): AuthVerifyResult {
     this.failedAttempts += 1;
     if (this.failedAttempts >= MAX_FAILED_ATTEMPTS) {
       this.lockedUntil = Date.now() + COOLDOWN_MS;
@@ -136,132 +132,12 @@ export class AuthService {
         cooldownSeconds: seconds,
       };
     }
-
-    return result;
+    return { ok: false, error: message };
   }
 
-  public signOut(): void {
-    this.clearSession();
-    this.notify();
-  }
-
-  private async verifyViaSupabaseEdge(code: string): Promise<AuthVerifyResult> {
-    try {
-      const response = await fetch(
-        `${this.supabaseUrl}/functions/v1/verify-secret-code`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            apikey: this.supabaseAnonKey,
-            Authorization: `Bearer ${this.supabaseAnonKey}`,
-          },
-          body: JSON.stringify({ code }),
-        }
-      );
-
-      const payload = (await response.json().catch(() => ({}))) as EdgeVerifyResponse;
-
-      if (!response.ok || !payload.access_token) {
-        return {
-          ok: false,
-          error: payload.error || 'Неверный секретный код.',
-        };
-      }
-
-      const expiresAt = payload.expires_at
-        ? payload.expires_at * 1000
-        : Date.now() + 1000 * 60 * 55;
-
-      this.saveSession({
-        role: 'editor',
-        mode: 'supabase-edge',
-        accessToken: payload.access_token,
-        refreshToken: payload.refresh_token ?? null,
-        expiresAt,
-      });
-
-      return { ok: true };
-    } catch {
-      return {
-        ok: false,
-        error: 'Не удалось связаться с сервером авторизации. Проверь интернет.',
-      };
-    }
-  }
-
-  private async verifyLocallyByHash(code: string): Promise<AuthVerifyResult> {
-    if (!crypto?.subtle) {
-      return {
-        ok: false,
-        error: 'Браузер не поддерживает Web Crypto API для проверки кода.',
-      };
-    }
-
-    const digest = await sha256Hex(code);
-    if (!timingSafeEqual(digest, this.localCodeHash)) {
-      return { ok: false, error: 'Неверный секретный код. Попробуй ещё раз!' };
-    }
-
-    this.saveSession({
-      role: 'editor',
-      mode: 'local-hash',
-      accessToken: null,
-      refreshToken: null,
-      expiresAt: Date.now() + LOCAL_SESSION_TTL_MS,
-    });
-
-    return { ok: true };
-  }
-
-  private restoreSession(): AuthSession | null {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (!raw) return null;
-      const parsed = JSON.parse(raw) as Partial<AuthSession>;
-      if (
-        parsed.role !== 'editor' ||
-        parsed.mode !== this.mode ||
-        typeof parsed.expiresAt !== 'number' ||
-        Date.now() >= parsed.expiresAt
-      ) {
-        localStorage.removeItem(STORAGE_KEY);
-        return null;
-      }
-
-      return {
-        role: 'editor',
-        mode: parsed.mode,
-        accessToken: typeof parsed.accessToken === 'string' ? parsed.accessToken : null,
-        refreshToken: typeof parsed.refreshToken === 'string' ? parsed.refreshToken : null,
-        expiresAt: parsed.expiresAt,
-      };
-    } catch {
-      return null;
-    }
-  }
-
-  private saveSession(session: AuthSession): void {
-    this.session = session;
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(session));
-    } catch {
-      // Игнорируем ошибки квоты или приватного режима браузера
-    }
-  }
-
-  private clearSession(): void {
-    this.session = null;
-    try {
-      localStorage.removeItem(STORAGE_KEY);
-    } catch {
-      // Игнорируем
-    }
-  }
-
-  private notify(): void {
-    const snapshot = this.getState();
-    this.listeners.forEach((listener) => listener(snapshot));
+  private setState(next: AuthState): void {
+    this.state = next;
+    this.listeners.forEach((listener) => listener(next));
   }
 }
 

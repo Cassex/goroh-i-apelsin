@@ -1,5 +1,5 @@
 import { ALBUMS } from '../data/albums';
-import { getPhotosByAlbum } from '../data/photos';
+import { fetchAllPhotos } from '../services/photos';
 import {
   animateAlbumEnter,
   animateAlbumExit,
@@ -11,6 +11,7 @@ import type { Album, AlbumId, PhotoItem } from '../types/album';
 export interface GalleryController {
   getCurrentPhotos(): PhotoItem[];
   findCardByPhotoId(photoId: string): HTMLButtonElement | null;
+  refreshPhotos(): Promise<void>;
 }
 
 interface GalleryOptions {
@@ -37,7 +38,12 @@ export function initGallery(options: GalleryOptions): GalleryController {
 
   let activeAlbumId: AlbumId = ALBUMS[0].id;
   let isSwitching = false;
+  let allPhotos: PhotoItem[] = [];
   let currentPhotos: PhotoItem[] = [];
+
+  function getPhotosForAlbum(albumId: AlbumId): PhotoItem[] {
+    return allPhotos.filter((photo) => photo.album === albumId);
+  }
 
   function updateGlider(): void {
     const activeTab = switcher.querySelector<HTMLButtonElement>('.album-tab.is-active');
@@ -54,20 +60,71 @@ export function initGallery(options: GalleryOptions): GalleryController {
     glider.style.transform = `translate3d(${offsetLeft}px, ${offsetTop}px, 0)`;
   }
 
-  function updateBanner(album: Album, count: number, animate: boolean): void {
+  function updateTabCounts(): void {
+    ALBUMS.forEach((album) => {
+      const countEl = switcher.querySelector<HTMLSpanElement>(
+        `.album-tab[data-album="${album.id}"] .album-tab__count`
+      );
+      if (countEl) {
+        countEl.textContent = String(getPhotosForAlbum(album.id).length);
+      }
+    });
+    requestAnimationFrame(updateGlider);
+  }
+
+  function updateBanner(album: Album, countLabel: string, animate: boolean): void {
     document.body.classList.remove('theme-goroh', 'theme-apelsin', 'theme-both');
     document.body.classList.add(album.themeClass);
 
     albumBadge.textContent = `✦ ${album.badge}`;
     albumTitle.textContent = `Альбом «${album.name}»`;
     albumDesc.textContent = album.subtitle;
-    albumCounter.textContent = `${count} фото`;
+    albumCounter.textContent = countLabel;
 
     if (animate) {
       banner.classList.remove('is-updating');
       void banner.offsetWidth;
       banner.classList.add('is-updating');
     }
+  }
+
+  function renderLoadingSkeletons(): void {
+    const album = ALBUMS.find((item) => item.id === activeAlbumId) ?? ALBUMS[0];
+    updateBanner(album, 'Загрузка...', false);
+
+    grid.innerHTML = '';
+    const fragment = document.createDocumentFragment();
+    for (let i = 0; i < 6; i++) {
+      const skeleton = document.createElement('div');
+      skeleton.className = 'photo-card photo-card--skeleton';
+      skeleton.setAttribute('aria-hidden', 'true');
+      skeleton.innerHTML = `
+        <div class="photo-card__frame skeleton-shimmer"></div>
+        <div class="photo-card__body">
+          <div class="skeleton-line skeleton-line--chip skeleton-shimmer"></div>
+          <div class="skeleton-line skeleton-line--title skeleton-shimmer"></div>
+          <div class="skeleton-line skeleton-line--text skeleton-shimmer"></div>
+        </div>
+      `;
+      fragment.appendChild(skeleton);
+    }
+    grid.appendChild(fragment);
+  }
+
+  function renderErrorState(message: string): void {
+    grid.innerHTML = '';
+    const box = document.createElement('div');
+    box.className = 'gallery-state';
+    box.innerHTML = `
+      <p class="gallery-state__title">Упс, котики временно спрятались</p>
+      <p class="gallery-state__desc">${message}</p>
+      <button type="button" class="gallery-state__retry">Попробовать снова</button>
+    `;
+    const retryBtn = box.querySelector<HTMLButtonElement>('.gallery-state__retry');
+    retryBtn?.addEventListener('click', () => {
+      void loadPhotos(true);
+    });
+    grid.appendChild(box);
   }
 
   function createPhotoCard(photo: PhotoItem, index: number): HTMLButtonElement {
@@ -107,11 +164,22 @@ export function initGallery(options: GalleryOptions): GalleryController {
 
   function renderAlbum(albumId: AlbumId, direction: number): void {
     const album = ALBUMS.find((item) => item.id === albumId) ?? ALBUMS[0];
-    currentPhotos = getPhotosByAlbum(album.id);
+    currentPhotos = getPhotosForAlbum(album.id);
 
-    updateBanner(album, currentPhotos.length, direction !== 0);
+    updateBanner(album, `${currentPhotos.length} фото`, direction !== 0);
 
     grid.innerHTML = '';
+    if (currentPhotos.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'gallery-state';
+      empty.innerHTML = `
+        <p class="gallery-state__title">В этом альбоме пока пусто</p>
+        <p class="gallery-state__desc">Скоро здесь появятся новые фото котиков!</p>
+      `;
+      grid.appendChild(empty);
+      return;
+    }
+
     const fragment = document.createDocumentFragment();
     currentPhotos.forEach((photo, index) => {
       fragment.appendChild(createPhotoCard(photo, index));
@@ -150,7 +218,6 @@ export function initGallery(options: GalleryOptions): GalleryController {
 
   function renderTabs(): void {
     ALBUMS.forEach((album) => {
-      const count = getPhotosByAlbum(album.id).length;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'album-tab';
@@ -162,7 +229,7 @@ export function initGallery(options: GalleryOptions): GalleryController {
 
       btn.innerHTML = `
         <span>${album.name}</span>
-        <span class="album-tab__count">${count}</span>
+        <span class="album-tab__count">·</span>
       `;
 
       btn.addEventListener('click', () => {
@@ -173,10 +240,25 @@ export function initGallery(options: GalleryOptions): GalleryController {
     });
   }
 
+  async function loadPhotos(showSkeleton: boolean): Promise<void> {
+    if (showSkeleton) {
+      renderLoadingSkeletons();
+    }
+    try {
+      allPhotos = await fetchAllPhotos();
+      updateTabCounts();
+      renderAlbum(activeAlbumId, 0);
+    } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : 'Проверь подключение к интернету и попробуй снова.';
+      renderErrorState(msg);
+    }
+  }
+
   // Инициализация
   renderTabs();
-  renderAlbum(activeAlbumId, 0);
   requestAnimationFrame(updateGlider);
+  void loadPhotos(true);
 
   window.addEventListener('resize', updateGlider);
   if (document.fonts?.ready) {
@@ -187,5 +269,6 @@ export function initGallery(options: GalleryOptions): GalleryController {
     getCurrentPhotos: () => currentPhotos,
     findCardByPhotoId: (photoId: string) =>
       grid.querySelector<HTMLButtonElement>(`.photo-card[data-photo-id="${photoId}"]`),
+    refreshPhotos: () => loadPhotos(false),
   };
 }

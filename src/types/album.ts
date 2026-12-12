@@ -30,10 +30,14 @@ export interface Album {
 
 export interface PhotoItem {
   readonly id: string;
+  readonly slug: string;
   readonly album: AlbumId;
+  readonly storagePath: string;
   readonly src: string;
   readonly pet: string;
   readonly title: string;
   readonly caption: string;
   readonly factIndex: number;
+  readonly sortOrder: number;
+  readonly createdAt: string;
 }
