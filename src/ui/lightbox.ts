@@ -1,4 +1,6 @@
 import { FACTS, FACT_CATEGORIES } from '../data/facts';
+import { authService } from '../services/auth';
+import { deletePhoto } from '../services/photos';
 import {
   animateFactSwap,
   animateSlideSwap,
@@ -16,6 +18,7 @@ export interface LightboxController {
 
 interface LightboxOptions {
   findCardByPhotoId: (photoId: string) => HTMLButtonElement | null;
+  onPhotoDeleted?: (photo: PhotoItem) => void;
 }
 
 function requireElement<T extends HTMLElement>(id: string): T {
@@ -40,6 +43,11 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   const img = requireElement<HTMLImageElement>('lightboxImg');
   const counter = requireElement<HTMLDivElement>('lightboxCounter');
   const petChip = requireElement<HTMLSpanElement>('lightboxPet');
+  const deleteBtn = requireElement<HTMLButtonElement>('lightboxDeleteBtn');
+  const deleteConfirm = requireElement<HTMLDivElement>('lightboxDeleteConfirm');
+  const deleteCancelBtn = requireElement<HTMLButtonElement>('lightboxDeleteCancel');
+  const deleteConfirmBtn = requireElement<HTMLButtonElement>('lightboxDeleteConfirmBtn');
+  const deleteError = requireElement<HTMLParagraphElement>('lightboxDeleteError');
   const title = requireElement<HTMLHeadingElement>('lightboxTitle');
   const caption = requireElement<HTMLParagraphElement>('lightboxCaption');
 
@@ -55,6 +63,8 @@ export function initLightbox(options: LightboxOptions): LightboxController {
 
   let isOpen = false;
   let isAnimating = false;
+  let isDeleting = false;
+  let isConfirmingDelete = false;
   let photos: PhotoItem[] = [];
   let currentPhotoIndex = 0;
   let activeCardEl: HTMLButtonElement | null = null;
@@ -122,11 +132,85 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     }
   }
 
+  function resetDeleteConfirm(): void {
+    isConfirmingDelete = false;
+    deleteConfirm.hidden = true;
+    deleteError.hidden = true;
+    deleteError.textContent = '';
+    deleteBtn.hidden = !authService.isEditor();
+    deleteCancelBtn.disabled = false;
+    deleteConfirmBtn.disabled = false;
+    deleteConfirmBtn.textContent = 'Удалить';
+  }
+
+  function openDeleteConfirm(): void {
+    if (isAnimating || isDeleting || !authService.isEditor()) return;
+    isConfirmingDelete = true;
+    deleteConfirm.hidden = false;
+    deleteBtn.hidden = true;
+    deleteError.hidden = true;
+    deleteError.textContent = '';
+    deleteCancelBtn.focus({ preventScroll: true });
+  }
+
+  async function handleConfirmDelete(): Promise<void> {
+    if (isDeleting || isAnimating || !authService.isEditor()) return;
+    const photo = photos[currentPhotoIndex];
+    if (!photo) return;
+
+    isDeleting = true;
+    deleteCancelBtn.disabled = true;
+    deleteConfirmBtn.disabled = true;
+    deleteConfirmBtn.textContent = 'Удаляем...';
+    deleteError.hidden = true;
+    deleteError.textContent = '';
+
+    try {
+      await deletePhoto(photo);
+      photos = photos.filter((item) => item.id !== photo.id);
+      options.onPhotoDeleted?.(photo);
+      resetDeleteConfirm();
+
+      if (photos.length === 0) {
+        activeCardEl = null;
+        isDeleting = false;
+        close();
+        return;
+      }
+
+      const nextIndex = Math.min(currentPhotoIndex, photos.length - 1);
+      const nextPhoto = photos[nextIndex];
+      const nextCard = options.findCardByPhotoId(nextPhoto.id);
+
+      if (activeCardEl) {
+        activeCardEl.classList.remove('is-flip-hidden');
+      }
+      if (nextCard) {
+        nextCard.classList.add('is-flip-hidden');
+        activeCardEl = nextCard;
+      } else {
+        activeCardEl = null;
+      }
+
+      populate(nextIndex, true, 1);
+    } catch (err) {
+      deleteCancelBtn.disabled = false;
+      deleteConfirmBtn.disabled = false;
+      deleteConfirmBtn.textContent = 'Удалить';
+      deleteError.textContent =
+        err instanceof Error ? err.message : 'Не удалось удалить фотографию.';
+      deleteError.hidden = false;
+    } finally {
+      isDeleting = false;
+    }
+  }
+
   function populate(photoIndex: number, animateSwap: boolean, direction: number): void {
     const photo = photos[photoIndex];
     if (!photo) return;
 
     currentPhotoIndex = photoIndex;
+    resetDeleteConfirm();
 
     img.src = photo.src;
     img.alt = `${photo.pet} — ${photo.title}`;
@@ -190,8 +274,9 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   }
 
   function close(): void {
-    if (!isOpen || isAnimating) return;
+    if (!isOpen || isAnimating || isDeleting) return;
     isAnimating = true;
+    resetDeleteConfirm();
 
     const currentPhoto = photos[currentPhotoIndex];
     const destCard = currentPhoto
@@ -222,7 +307,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   }
 
   function stepPhoto(delta: number): void {
-    if (!isOpen || isAnimating || photos.length === 0) return;
+    if (!isOpen || isAnimating || isDeleting || photos.length === 0) return;
     const nextIndex = (currentPhotoIndex + delta + photos.length) % photos.length;
 
     if (activeCardEl) {
@@ -252,6 +337,23 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   prevBtn.addEventListener('click', () => stepPhoto(-1));
   nextBtn.addEventListener('click', () => stepPhoto(1));
   factNextBtn.addEventListener('click', showNextFact);
+  deleteBtn.addEventListener('click', openDeleteConfirm);
+  deleteCancelBtn.addEventListener('click', () => {
+    if (isDeleting) return;
+    resetDeleteConfirm();
+    deleteBtn.focus({ preventScroll: true });
+  });
+  deleteConfirmBtn.addEventListener('click', () => {
+    void handleConfirmDelete();
+  });
+
+  authService.subscribe((state) => {
+    if (state.role !== 'editor') {
+      resetDeleteConfirm();
+    } else if (!isConfirmingDelete) {
+      deleteBtn.hidden = false;
+    }
+  });
 
   factTopics.addEventListener('click', (event) => {
     const target = event.target as HTMLElement | null;
@@ -262,10 +364,15 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   });
 
   document.addEventListener('keydown', (event) => {
-    if (!isOpen) return;
+    if (!isOpen || isDeleting) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      close();
+      if (isConfirmingDelete) {
+        resetDeleteConfirm();
+        deleteBtn.focus({ preventScroll: true });
+      } else {
+        close();
+      }
     } else if (event.key === 'ArrowRight') {
       event.preventDefault();
       stepPhoto(1);

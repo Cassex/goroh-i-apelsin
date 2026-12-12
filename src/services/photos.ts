@@ -74,7 +74,7 @@ function pickFactIndexForAlbum(album: AlbumId): number {
   return pool[Math.floor(Math.random() * pool.length)] ?? 0;
 }
 
-function formatUploadError(message: string): string {
+function formatPhotoError(message: string): string {
   const lower = message.toLowerCase();
   if (
     lower.includes('row-level security') ||
@@ -144,7 +144,7 @@ export async function uploadPhoto(input: UploadPhotoInput): Promise<PhotoItem> {
     });
 
   if (uploadError) {
-    throw new Error(`Не удалось загрузить файл: ${formatUploadError(uploadError.message)}`);
+    throw new Error(`Не удалось загрузить файл: ${formatPhotoError(uploadError.message)}`);
   }
 
   const {
@@ -186,11 +186,41 @@ export async function uploadPhoto(input: UploadPhotoInput): Promise<PhotoItem> {
     // Откатываем файл в Storage, чтобы не оставлять «сироту»
     await supabase.storage.from(STORAGE_BUCKET).remove([storagePath]);
     throw new Error(
-      `Не удалось сохранить фото в альбом: ${formatUploadError(
+      `Не удалось сохранить фото в альбом: ${formatPhotoError(
         insertError?.message ?? 'неизвестная ошибка'
       )}`
     );
   }
 
   return mapRowToPhoto(insertedRow as PhotoRow);
+}
+
+/**
+ * Удаляет запись фотографии из `public.photos` и соответствующий файл из бакета `cat-photos`.
+ */
+export async function deletePhoto(photo: PhotoItem): Promise<void> {
+  if (!authService.isEditor()) {
+    throw new Error('Для удаления фотографий нужно войти в режим редактора.');
+  }
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (!sessionData.session) {
+    throw new Error('Сессия редактора не найдена. Войди по секретному коду снова.');
+  }
+
+  const { error: deleteError } = await supabase.from('photos').delete().eq('id', photo.id);
+
+  if (deleteError) {
+    throw new Error(`Не удалось удалить фото: ${formatPhotoError(deleteError.message)}`);
+  }
+
+  if (photo.storagePath) {
+    const { error: storageError } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .remove([photo.storagePath]);
+
+    if (storageError) {
+      console.warn('Не удалось удалить файл из Storage:', storageError.message);
+    }
+  }
 }

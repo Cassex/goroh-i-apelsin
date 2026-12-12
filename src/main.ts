@@ -37,4 +37,8 @@ uploadRef = initUploadUI({
 
 lightboxRef = initLightbox({
   findCardByPhotoId: gallery.findCardByPhotoId,
+  onPhotoDeleted: (photo) => {
+    gallery.removePhoto(photo.id);
+    authUI.showToast(`Фото «${photo.title}» удалено`);
+  },
 });

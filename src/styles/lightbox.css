@@ -194,7 +194,123 @@
 }
 
 .lightbox__meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
   margin-bottom: 8px;
+}
+
+.lightbox__delete-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1.5px solid rgba(240, 108, 138, 0.32);
+  border-radius: var(--radius-pill);
+  background: rgba(255, 240, 244, 0.9);
+  color: #c9466a;
+  font-family: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.25s var(--ease-spring), background 0.2s ease, border-color 0.2s ease,
+    color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.lightbox__delete-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.lightbox__delete-btn:hover {
+  transform: translateY(-1px) scale(1.03);
+  background: #ffe3eb;
+  border-color: rgba(226, 78, 114, 0.52);
+  color: #b43257;
+  box-shadow: 0 6px 16px rgba(226, 78, 114, 0.16);
+}
+
+.lightbox__delete-btn:active {
+  transform: scale(0.96);
+}
+
+.lightbox__delete-btn[hidden],
+.lightbox__delete-confirm[hidden],
+.lightbox__delete-error[hidden] {
+  display: none;
+}
+
+.lightbox__delete-confirm {
+  margin: 4px 0 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md, 16px);
+  background: rgba(255, 241, 245, 0.92);
+  border: 1.5px solid rgba(240, 108, 138, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lightbox__delete-prompt {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: #8f2d4b;
+}
+
+.lightbox__delete-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lightbox__delete-cancel,
+.lightbox__delete-submit {
+  padding: 7px 14px;
+  border-radius: var(--radius-pill);
+  font-family: inherit;
+  font-size: 0.84rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.22s var(--ease-spring), opacity 0.2s ease, background 0.2s ease;
+}
+
+.lightbox__delete-cancel {
+  border: 1.5px solid rgba(114, 92, 138, 0.22);
+  background: #ffffff;
+  color: var(--ink-700);
+}
+
+.lightbox__delete-cancel:hover:not(:disabled) {
+  background: #f8f5fb;
+}
+
+.lightbox__delete-submit {
+  border: none;
+  background: linear-gradient(135deg, #ff7aa2, #ef577c);
+  color: #ffffff;
+  box-shadow: 0 6px 14px rgba(239, 87, 124, 0.26);
+}
+
+.lightbox__delete-submit:hover:not(:disabled) {
+  transform: translateY(-1px);
+}
+
+.lightbox__delete-cancel:disabled,
+.lightbox__delete-submit:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.lightbox__delete-error {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #b43257;
 }
 
 .lightbox__title {
