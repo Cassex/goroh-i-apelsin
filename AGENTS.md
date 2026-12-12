@@ -47,10 +47,11 @@ goroh-i-apelsin/
     │   └── auth.ts           # Типы AuthRole, AuthState, AuthVerifyResult
     ├── services/
     │   ├── supabase.ts       # Инициализация клиента @supabase/supabase-js
-    │   ├── photos.ts         # Загрузка и добавление фотографий в Supabase Storage + public.photos
+    │   ├── photos.ts         # Загрузка, добавление и удаление фотографий в Supabase Storage + public.photos
+    │   ├── ai.ts             # Генерация названия и описания фото через Edge Function generate-photo-caption
     │   └── auth.ts           # Серверная авторизация через Edge Function verify-secret-code
     ├── utils/
-    │   └── image.ts          # Клиентская валидация, ресайз и сжатие фото (WebP/JPEG до 5 МБ)
+    │   └── image.ts          # Клиентская валидация, ресайз, сжатие фото (WebP/JPEG до 5 МБ) и превью для ИИ
     ├── data/
     │   ├── albums.ts         # Метаданные 3 альбомов и их цветовые темы
     │   └── facts.ts          # Категории и коллекция из 18 фактов по 3 темам
@@ -71,8 +72,10 @@ goroh-i-apelsin/
         └── upload.css        # Стили карточки «+» в конце сетки и модалки загрузки фото
 └── supabase/
     └── functions/
-        └── verify-secret-code/
-            └── index.ts      # Edge Function для серверной проверки секретного кода и выдачи JWT
+        ├── verify-secret-code/
+        │   └── index.ts      # Edge Function для серверной проверки секретного кода и выдачи JWT
+        └── generate-photo-caption/
+            └── index.ts      # Edge Function для генерации названия и описания фото через Gemini API
 ```
 
 ### Принципы архитектуры
@@ -111,6 +114,10 @@ goroh-i-apelsin/
 - **Удаление фотографий в карточке лайтбокса (`feat/delete-photos`):**
   - в режиме редактора внутри открытой карточки фото (`#lightboxCard`) отображается кнопка **«Удалить»** со встроенным подтверждением («Отмена» / «Удалить»);
   - удаляет запись из `public.photos` и файл из Supabase Storage (`cat-photos`), обновляет счётчики альбома и сетку галереи, перелистывает на соседнее фото или закрывает лайтбокс, если удалено последнее фото альбома.
+- **ИИ-генерация названия и описания фото (`feat/ai-photo-captions`):**
+  - при выборе фотографии в окне загрузки автоматически вызывается Supabase Edge Function `generate-photo-caption` (модель `gemini-3.5-flash-lite` с `thinkingLevel: MINIMAL` и резервной `gemini-3.8-flash`, закрытый секрет `GEMINI_API_KEY`, проверка роли `editor`);
+  - сгенерированные название и описание отображаются сразу как чистый текст (без открытых полей ввода);
+  - в конце строк названия и описания расположена компактная кнопка-иконка редактирования (карандаш), переключающая конкретную строку в inline-редактирование, а также кнопка перегенерации.
 
 ---
 
@@ -145,6 +152,11 @@ goroh-i-apelsin/
   - В `src/services/photos.ts` добавлена функция `deletePhoto`, удаляющая запись из `public.photos` и файл из бакета `cat-photos`.
   - В `src/ui/lightbox.ts`, `index.html` и `src/styles/lightbox.css` добавлена кнопка **«Удалить»** и встроенное подтверждение удаления внутри открытой карточки фото (доступно только в режиме редактора).
   - В `src/ui/gallery.ts` добавлен метод `removePhoto`, обновляющий сетку, счётчики табов и баннера.
+
+- [x] **Этап 7 (ветка `feat/ai-photo-captions`) — ИИ-генерация названия и описания фото (Gemini):**
+  - Создана и задеплоена Supabase Edge Function `generate-photo-caption` (`supabase/functions/generate-photo-caption/index.ts`) с проверкой JWT редактора и вызовом `gemini-3.5-flash-lite` (с фолбэком на `gemini-3.8-flash`) по секрету `GEMINI_API_KEY`.
+  - В `src/utils/image.ts` добавлена подготовка компактного JPEG-превью (`prepareImageForAi`), в `src/services/ai.ts` — клиентский вызов генерации.
+  - В окне загрузки (`index.html`, `src/ui/upload.ts`, `src/styles/upload.css`) поля ввода заменены на отображение сгенерированного текста с кнопкой-иконкой редактирования в конце каждой строки и кнопкой перегенерации.
 
 ---
 

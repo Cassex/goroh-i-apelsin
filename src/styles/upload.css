@@ -460,6 +460,236 @@
   background: var(--pink-50);
 }
 
+/* --- Блок сгенерированных ИИ названия и описания --- */
+.upload-ai-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px;
+  border-radius: var(--radius-lg);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 244, 248, 0.88) 0%,
+    rgba(242, 250, 255, 0.92) 100%
+  );
+  border: 2px solid rgba(246, 111, 169, 0.2);
+}
+
+.upload-ai-section[hidden] {
+  display: none;
+}
+
+.upload-ai-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.upload-ai-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(120deg, var(--pink-100), var(--blue-100));
+  color: var(--ink-900);
+  font-size: 0.78rem;
+  font-weight: 800;
+}
+
+.upload-ai-badge.is-loading {
+  color: var(--pink-500);
+}
+
+.upload-ai-regen-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: 1.5px solid var(--blue-200);
+  background: #ffffff;
+  color: var(--blue-500);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    transform 0.32s var(--ease-spring),
+    border-color 0.2s ease,
+    color 0.2s ease,
+    background 0.2s ease;
+}
+
+.upload-ai-regen-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.upload-ai-regen-btn:hover:not(:disabled) {
+  transform: rotate(-35deg) scale(1.08);
+  border-color: var(--pink-300);
+  color: var(--pink-500);
+  background: var(--pink-50);
+}
+
+.upload-ai-regen-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.upload-ai-regen-btn.is-spinning svg {
+  animation: uploadAiSpin 0.9s linear infinite;
+}
+
+@keyframes uploadAiSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.upload-meta-block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.upload-meta-row,
+.upload-meta-edit-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.upload-meta-row--multiline,
+.upload-meta-edit-row--multiline {
+  align-items: flex-start;
+}
+
+.upload-meta-row[hidden],
+.upload-meta-edit-row[hidden],
+.upload-ai-skeleton-wrap[hidden] {
+  display: none;
+}
+
+.upload-meta-text {
+  margin: 0;
+  flex: 1 1 auto;
+  min-width: 0;
+  word-break: break-word;
+}
+
+.upload-meta-text--title {
+  font-family: 'Comfortaa', 'Nunito', sans-serif;
+  font-size: 1.04rem;
+  font-weight: 700;
+  line-height: 1.35;
+  color: var(--ink-900);
+}
+
+.upload-meta-text--caption {
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.48;
+  color: var(--ink-700);
+}
+
+.upload-meta-text.is-placeholder {
+  font-family: 'Nunito', sans-serif;
+  font-size: 0.86rem;
+  font-weight: 600;
+  font-style: italic;
+  color: var(--ink-500);
+}
+
+.upload-edit-icon-btn {
+  width: 32px;
+  height: 32px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  border: 1.5px solid var(--pink-200);
+  background: rgba(255, 255, 255, 0.9);
+  color: var(--ink-700);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition:
+    transform 0.3s var(--ease-spring),
+    background 0.2s ease,
+    border-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.upload-edit-icon-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.upload-edit-icon-btn:hover:not(:disabled) {
+  transform: scale(1.1);
+  border-color: var(--blue-300);
+  background: var(--blue-50);
+  color: var(--blue-500);
+}
+
+.upload-edit-icon-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.upload-edit-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.upload-edit-icon-btn--confirm {
+  border-color: transparent;
+  background: linear-gradient(120deg, #ff86bc 0%, #6ac2ff 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 14px rgba(246, 111, 169, 0.25);
+}
+
+.upload-edit-icon-btn--confirm:hover:not(:disabled) {
+  border-color: transparent;
+  background: linear-gradient(120deg, #ff74b3 0%, #52b8ff 100%);
+  color: #ffffff;
+}
+
+.upload-inline-input,
+.upload-inline-textarea {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.upload-ai-skeleton-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 4px 0;
+}
+
+.upload-ai-skeleton {
+  border-radius: var(--radius-pill);
+  height: 14px;
+}
+
+.upload-ai-skeleton--title {
+  width: 68%;
+  height: 20px;
+}
+
+.upload-ai-skeleton--line {
+  width: 96%;
+}
+
+.upload-ai-skeleton--line-short {
+  width: 74%;
+}
+
 .upload-error {
   min-height: 20px;
   margin: 0;

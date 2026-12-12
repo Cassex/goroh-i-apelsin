@@ -7,6 +7,7 @@ export const MAX_STORAGE_FILE_BYTES = 5 * 1024 * 1024; // 5 МБ (лимит б�
 const TARGET_MAX_BYTES = 4.6 * 1024 * 1024;
 const MAX_INPUT_FILE_BYTES = 25 * 1024 * 1024; // 25 МБ до сжатия
 const MAX_DIMENSION_PX = 1800;
+const AI_PREVIEW_MAX_DIMENSION_PX = 512;
 
 export type AllowedUploadMime = 'image/webp' | 'image/jpeg';
 
@@ -39,7 +40,7 @@ interface DecodedImage {
   cleanup: () => void;
 }
 
-async function decodeImage(file: File): Promise<DecodedImage> {
+async function decodeImage(file: Blob): Promise<DecodedImage> {
   if (typeof createImageBitmap === 'function') {
     try {
       const bitmap = await createImageBitmap(file);
@@ -170,6 +171,62 @@ export async function preparePhotoForUpload(file: File): Promise<PreparedImage> 
       originalSize: file.size,
       compressedSize: encoded.blob.size,
     };
+  } finally {
+    decoded.cleanup();
+  }
+}
+
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const commaIndex = result.indexOf(',');
+      resolve(commaIndex >= 0 ? result.slice(commaIndex + 1) : result);
+    };
+    reader.onerror = () => {
+      reject(new Error('Не удалось закодировать изображение для ИИ.'));
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+/**
+ * Готовит компактную JPEG-версию снимка (до 768px) в base64 для быстрой отправки в Gemini.
+ */
+export async function prepareImageForAi(
+  source: Blob
+): Promise<{ base64: string; mimeType: 'image/jpeg' }> {
+  const decoded = await decodeImage(source);
+
+  try {
+    const scale = Math.min(
+      1,
+      AI_PREVIEW_MAX_DIMENSION_PX / Math.max(decoded.width, decoded.height)
+    );
+    const width = Math.max(1, Math.round(decoded.width * scale));
+    const height = Math.max(1, Math.round(decoded.height * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      throw new Error('Не удалось подготовить изображение для ИИ.');
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.drawImage(decoded.source, 0, 0, width, height);
+
+    const jpegBlob = await canvasToBlob(canvas, 'image/jpeg', 0.72);
+    if (!jpegBlob) {
+      throw new Error('Не удалось сжать изображение для анализа ИИ.');
+    }
+
+    const base64 = await blobToBase64(jpegBlob);
+    return { base64, mimeType: 'image/jpeg' };
   } finally {
     decoded.cleanup();
   }
