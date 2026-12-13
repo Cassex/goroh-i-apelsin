@@ -1,13 +1,11 @@
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from '../config/supabase';
+import { sanitizeGeneratedText } from '../prompts';
 import { prepareImageForAi } from '../utils/image';
 import { authService } from './auth';
 import { supabase } from './supabase';
 import type { AlbumId } from '../types/album';
 
-export interface GeneratedPhotoMetadata {
-  readonly title: string;
-  readonly caption: string;
-}
+export type AiCaptionField = 'title' | 'caption';
 
 interface EdgeCaptionResponse {
   title?: string;
@@ -16,16 +14,18 @@ interface EdgeCaptionResponse {
 }
 
 /**
- * Отправляет компактную версию фото в Supabase Edge Function `generate-photo-caption`
- * и возвращает сгенерированные Gemini название и описание кадра.
+ * Генерирует отдельно `title` (Название) или `caption` (Описание) через
+ * Supabase Edge Function `generate-photo-caption` с соответствующим системным промптом.
  */
-export async function generatePhotoCaption(params: {
+export async function generatePhotoField(params: {
+  field: AiCaptionField;
   blob: Blob;
   album: AlbumId;
+  currentTitle?: string;
   signal?: AbortSignal;
-}): Promise<GeneratedPhotoMetadata> {
+}): Promise<string> {
   if (!authService.isEditor()) {
-    throw new Error('Для генерации подписей нужен вход в режим редактора.');
+    throw new Error('Для генерации нужен вход в режим редактора.');
   }
 
   const { data: sessionData } = await supabase.auth.getSession();
@@ -47,7 +47,9 @@ export async function generatePhotoCaption(params: {
       Authorization: `Bearer ${accessToken}`,
     },
     body: JSON.stringify({
+      field: params.field,
       album: params.album,
+      title: params.currentTitle?.trim() || undefined,
       imageBase64: base64,
       mimeType,
     }),
@@ -55,15 +57,16 @@ export async function generatePhotoCaption(params: {
   });
 
   const payload = (await response.json().catch(() => ({}))) as EdgeCaptionResponse;
+  const rawValue = params.field === 'title' ? payload.title : payload.caption;
 
-  if (!response.ok || !payload.title) {
+  if (!response.ok || !rawValue) {
     throw new Error(
-      payload.error || 'ИИ не смог придумать подпись. Попробуй перегенерировать или отредактировать вручную.'
+      payload.error ||
+        (params.field === 'title'
+          ? 'ИИ не смог придумать название. Попробуй ещё раз или введи вручную.'
+          : 'ИИ не смог придумать описание. Попробуй ещё раз или введи вручную.')
     );
   }
 
-  return {
-    title: payload.title.trim(),
-    caption: (payload.caption ?? '').trim(),
-  };
+  return sanitizeGeneratedText(rawValue, params.field);
 }

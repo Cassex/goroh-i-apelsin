@@ -38,10 +38,15 @@ goroh-i-apelsin/
 ├── package.json              # Скрипты разработки, проверки типов и сборки
 ├── tsconfig.json             # Строгий конфиг TypeScript
 ├── vite.config.ts            # Конфигурация Vite (относительный base для GitHub Pages)
+├── prompts/
+│   ├── title-system-prompt.md    # Системный промпт для AI-генерации названий фото
+│   └── caption-system-prompt.md  # Системный промпт для AI-генерации описаний фото
 └── src/
     ├── main.ts               # Точка входа: подключение стилей и связывание модулей UI
     ├── config/
     │   └── supabase.ts       # Публичный URL и publishable-ключ проекта Supabase
+    ├── prompts/
+    │   └── index.ts          # Импорт системных промптов, user-билдеры и санитайзер ответов API
     ├── types/
     │   ├── album.ts          # Типы AlbumId, FactCategoryId, Album, PhotoItem, CatFact
     │   └── auth.ts           # Типы AuthRole, AuthState, AuthVerifyResult
@@ -114,10 +119,10 @@ goroh-i-apelsin/
 - **Удаление фотографий в карточке лайтбокса (`feat/delete-photos`):**
   - в режиме редактора внутри открытой карточки фото (`#lightboxCard`) отображается кнопка **«Удалить»** со встроенным подтверждением («Отмена» / «Удалить»);
   - удаляет запись из `public.photos` и файл из Supabase Storage (`cat-photos`), обновляет счётчики альбома и сетку галереи, перелистывает на соседнее фото или закрывает лайтбокс, если удалено последнее фото альбома.
-- **ИИ-генерация названия и описания фото (`feat/ai-photo-captions`):**
-  - при выборе фотографии в окне загрузки автоматически вызывается Supabase Edge Function `generate-photo-caption` (модель `gemini-3.5-flash-lite` с `thinkingLevel: MINIMAL` и резервной `gemini-3.8-flash`, закрытый секрет `GEMINI_API_KEY`, проверка роли `editor`);
-  - сгенерированные название и описание отображаются сразу как чистый текст (без открытых полей ввода);
-  - в конце строк названия и описания расположена компактная кнопка-иконка редактирования (карандаш), переключающая конкретную строку в inline-редактирование, а также кнопка перегенерации.
+- **ИИ-генерация названия и описания фото (`feat/ai-caption-prompts`):**
+  - в окне загрузки поля **«Название»** и **«Описание»** по умолчанию открыты и пустые (можно сразу печатать вручную, автогенерация не мешает);
+  - рядом с каждым полем расположена компактная кнопка-иконка **✦ («Сгенерировать»)** — по клику вызывает Supabase Edge Function `generate-photo-caption` раздельно для `field: 'title'` или `field: 'caption'` (при генерации описания передаётся текущее название, чтобы не повторять его дословно);
+  - Edge Function использует раздельные системные промпты (`systemInstruction` из `prompts/title-system-prompt.md` и `prompts/caption-system-prompt.md`) с эталонными примерами из БД, анти-штампами и проверкой JWT роли `editor`.
 
 ---
 
@@ -157,6 +162,11 @@ goroh-i-apelsin/
   - Создана и задеплоена Supabase Edge Function `generate-photo-caption` (`supabase/functions/generate-photo-caption/index.ts`) с проверкой JWT редактора и вызовом `gemini-3.5-flash-lite` (с фолбэком на `gemini-3.8-flash`) по секрету `GEMINI_API_KEY`.
   - В `src/utils/image.ts` добавлена подготовка компактного JPEG-превью (`prepareImageForAi`), в `src/services/ai.ts` — клиентский вызов генерации.
   - В окне загрузки (`index.html`, `src/ui/upload.ts`, `src/styles/upload.css`) поля ввода заменены на отображение сгенерированного текста с кнопкой-иконкой редактирования в конце каждой строки и кнопкой перегенерации.
+
+- [x] **Этап 8 (ветка `feat/ai-caption-prompts`) — Системные промпты и раздельная генерация по кнопкам-иконкам:**
+  - Из таблицы `public.photos` выгружены все 25 названий и 24 описания альбома; созданы отдельные системные промпты (`prompts/title-system-prompt.md` и `prompts/caption-system-prompt.md`) и TS-модуль `src/prompts/index.ts`.
+  - Edge Function `generate-photo-caption` (v4) переведена на `systemInstruction` и раздельную генерацию (`field: 'title' | 'caption' | 'both'`).
+  - Форма загрузки (`index.html`, `src/ui/upload.ts`, `src/styles/upload.css`, `src/services/ai.ts`) переделана на пустые поля ввода по умолчанию с кнопкой-иконкой ✦ «Сгенерировать» рядом с каждым полем.
 
 ---
 
