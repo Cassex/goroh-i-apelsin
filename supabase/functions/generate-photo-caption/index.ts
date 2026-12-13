@@ -1,22 +1,20 @@
 /**
  * Supabase Edge Function: generate-photo-caption
  *
- * Принимает сжатую фотографию и выбранный альбом от авторизованного редактора
- * (app_metadata.role = 'editor'), обращается к Gemini API с закрытым секретом
- * GEMINI_API_KEY и возвращает уютные `title` и `caption`.
+ * Принимает сжатую фотографию, альбом и целевое поле (`title` | `caption` | `both`)
+ * от авторизованного редактора (`app_metadata.role = 'editor'`), обращается к Gemini API
+ * с отдельными системными промптами (`systemInstruction`) и возвращает живой текст.
  *
  * Требуемый пользовательский секрет:
  * - GEMINI_API_KEY — API-ключ из Google AI Studio.
- *
- * Встроенные переменные Supabase:
- * - SUPABASE_URL
- * - SUPABASE_ANON_KEY
  */
 
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
+import { CAPTION_SYSTEM_PROMPT, TITLE_SYSTEM_PROMPT } from './prompts.ts';
 
 type AlbumId = 'goroh' | 'apelsin' | 'both';
+type GenerationField = 'title' | 'caption' | 'both';
 type ThinkingLevel = 'MINIMAL' | 'LOW';
 
 interface ModelCandidate {
@@ -29,8 +27,15 @@ const PREFERRED_MODELS: readonly ModelCandidate[] = [
   { model: 'gemini-3.8-flash', thinkingLevel: 'LOW' },
 ];
 const ALLOWED_ALBUMS = new Set<AlbumId>(['goroh', 'apelsin', 'both']);
+const ALLOWED_FIELDS = new Set<GenerationField>(['title', 'caption', 'both']);
 const ALLOWED_MIMES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const MAX_BASE64_LENGTH = 6 * 1024 * 1024; // ~4.5 МБ бинарных данных
+const MAX_BASE64_LENGTH = 6 * 1024 * 1024;
+
+const ALBUM_PET_NAMES: Record<AlbumId, string> = {
+  goroh: 'Горох',
+  apelsin: 'Апельсин',
+  both: 'Горох и Апельсин',
+};
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -45,32 +50,105 @@ function jsonResponse(body: Record<string, unknown>, status: number): Response {
   });
 }
 
-function buildPrompt(album: AlbumId): string {
-  const petContext =
-    album === 'goroh'
-      ? 'На фото рыжий кот Горох — уютный философ с милыми кисточками на кончиках ушек, который обожает смешные позы для сна.'
-      : album === 'apelsin'
-        ? 'На фото рыжий кот Апельсин — солнечный нежный котик с маленькими чёрными веснушками на розовом носике, который обожает ласку и держать хозяйку за руку.'
-        : 'На фото два рыжих брата — Горох (с кисточками на ушках) и Апельсин (нежный кот с веснушками на розовом носике).';
+function buildPromptsForField(params: {
+  field: GenerationField;
+  album: AlbumId;
+  currentTitle: string;
+}): {
+  systemInstruction: string;
+  userPrompt: string;
+  temperature: number;
+  maxOutputTokens: number;
+  responseSchema: Record<string, unknown>;
+} {
+  const petName = ALBUM_PET_NAMES[params.album];
 
-  return [
-    'Ты помогаешь вести уютный домашний веб-фотоальбом «Горох и Апельсин» о двух рыжих котиках.',
-    petContext,
-    'Внимательно рассмотри фотографию и придумай на русском языке:',
-    '1) title — короткое тёплое, живое или слегка шутливое название кадра по реальному сюжету (2–6 слов, до 60 символов, без кавычек, без точки и без эмодзи в конце). Примеры стиля: «Пузико-ловушка на полу», «Деловой сфинкс на розовом пледе», «Затишье перед тыгыдыком», «Сладкий рогалик в стране снов».',
-    '2) caption — уютное описание того, что происходит на снимке (1–2 коротких предложения, 70–180 символов, с нежным домашним настроением, без хэштегов и без канцелярских фраз вроде «На этой фотографии изображён кот»).',
-    'Описывай именно то, что действительно видно на кадре: позу, взгляд, освещение, фон, плед, игрушки или настроение котика. Не выдумывай детали, которых нет на фото.',
-  ].join('\n');
+  if (params.field === 'title') {
+    return {
+      systemInstruction: TITLE_SYSTEM_PROMPT,
+      userPrompt: [
+        `Альбом: «${petName}»`,
+        `Кто в кадре: ${petName}`,
+        'Внимательно посмотри на фотографию и придумай ОДНО НОВОЕ, оригинальное живое название (2–5 слов, без точки в конце и без эмодзи). Не копируй готовые примеры из системного промпта.',
+        'Верни JSON формата {"title": "..."}.',
+      ].join('\n'),
+      temperature: 0.78,
+      maxOutputTokens: 120,
+      responseSchema: {
+        type: 'OBJECT',
+        properties: { title: { type: 'STRING' } },
+        required: ['title'],
+      },
+    };
+  }
+
+  if (params.field === 'caption') {
+    const lines = [`Альбом: «${petName}»`, `Кто в кадре: ${petName}`];
+    if (params.currentTitle) {
+      lines.push(`Уже выбранное название (не повторяй его дословно, а дополни): ${params.currentTitle}`);
+    }
+    lines.push(
+      'Внимательно посмотри на фотографию и напиши ровно одно живое, тёплое предложение-описание без вводных слов и без эмодзи.',
+      'Верни JSON формата {"caption": "..."}.'
+    );
+
+    return {
+      systemInstruction: CAPTION_SYSTEM_PROMPT,
+      userPrompt: lines.join('\n'),
+      temperature: 0.72,
+      maxOutputTokens: 220,
+      responseSchema: {
+        type: 'OBJECT',
+        properties: { caption: { type: 'STRING' } },
+        required: ['caption'],
+      },
+    };
+  }
+
+  // Режим 'both' (для обратной совместимости)
+  return {
+    systemInstruction: `${TITLE_SYSTEM_PROMPT}\n\n---\n\n${CAPTION_SYSTEM_PROMPT}`,
+    userPrompt: [
+      `Альбом: «${petName}»`,
+      `Кто в кадре: ${petName}`,
+      'Посмотри на фотографию и верни JSON формата {"title": "...", "caption": "..."}.',
+      'title — короткое живое название (2–5 слов, без точки в конце). caption — ровно 1 живое предложение, дополняющее название.',
+    ].join('\n'),
+    temperature: 0.75,
+    maxOutputTokens: 320,
+    responseSchema: {
+      type: 'OBJECT',
+      properties: {
+        title: { type: 'STRING' },
+        caption: { type: 'STRING' },
+      },
+      required: ['title', 'caption'],
+    },
+  };
 }
 
-function cleanText(value: unknown, maxLen: number): string {
+function sanitizeField(value: unknown, kind: 'title' | 'caption', maxLen: number): string {
   if (typeof value !== 'string') return '';
-  return value
-    .trim()
-    .replace(/^["«„']+|["»“']+$/g, '')
+  let cleaned = value
+    .replace(/\r?\n+/g, ' ')
+    .replace(/^(название|заголовок|описание|подпись|вариант)\s*:\s*/i, '')
     .replace(/\s+/g, ' ')
-    .slice(0, maxLen)
     .trim();
+
+  if (
+    (cleaned.startsWith('"') && cleaned.endsWith('"')) ||
+    (cleaned.startsWith("'") && cleaned.endsWith("'"))
+  ) {
+    cleaned = cleaned.slice(1, -1).trim();
+  }
+
+  if (kind === 'title') {
+    cleaned = cleaned.replace(/\.+$/, '').trim();
+  } else if (cleaned.length > 0 && !/[.!?…]$/.test(cleaned)) {
+    cleaned = `${cleaned}.`;
+  }
+
+  return cleaned.slice(0, maxLen).trim();
 }
 
 interface GeminiResponse {
@@ -98,24 +176,22 @@ interface GeminiModelsListResponse {
 async function callGeminiModel(params: {
   candidate: ModelCandidate;
   apiKey: string;
-  prompt: string;
+  systemInstruction: string;
+  userPrompt: string;
+  temperature: number;
+  maxOutputTokens: number;
+  responseSchema: Record<string, unknown>;
   mimeType: string;
   imageBase64: string;
 }): Promise<{ status: number; payload: GeminiResponse }> {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${params.candidate.model}:generateContent`;
 
   const generationConfig: Record<string, unknown> = {
-    temperature: 0.85,
-    maxOutputTokens: 320,
+    temperature: params.temperature,
+    topP: 0.9,
+    maxOutputTokens: params.maxOutputTokens,
     responseMimeType: 'application/json',
-    responseSchema: {
-      type: 'OBJECT',
-      properties: {
-        title: { type: 'STRING' },
-        caption: { type: 'STRING' },
-      },
-      required: ['title', 'caption'],
-    },
+    responseSchema: params.responseSchema,
   };
 
   if (params.candidate.thinkingLevel) {
@@ -131,11 +207,14 @@ async function callGeminiModel(params: {
       'x-goog-api-key': params.apiKey,
     },
     body: JSON.stringify({
+      systemInstruction: {
+        parts: [{ text: params.systemInstruction }],
+      },
       contents: [
         {
           role: 'user',
           parts: [
-            { text: params.prompt },
+            { text: params.userPrompt },
             {
               inline_data: {
                 mime_type: params.mimeType,
@@ -218,14 +297,15 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const role = userData.user.app_metadata?.role;
-    if (role !== 'editor') {
+    if (userData.user.app_metadata?.role !== 'editor') {
       return jsonResponse({ error: 'Недостаточно прав для генерации подписей.' }, 403);
     }
 
     // 2. Валидируем тело запроса
     const body = (await req.json().catch(() => null)) as {
       album?: unknown;
+      field?: unknown;
+      title?: unknown;
       imageBase64?: unknown;
       mimeType?: unknown;
     } | null;
@@ -239,10 +319,15 @@ Deno.serve(async (req: Request) => {
         ? (body.album as AlbumId)
         : 'both';
 
+    const field =
+      typeof body.field === 'string' && ALLOWED_FIELDS.has(body.field as GenerationField)
+        ? (body.field as GenerationField)
+        : 'both';
+
+    const currentTitle = typeof body.title === 'string' ? body.title.trim().slice(0, 80) : '';
+
     const mimeType =
-      typeof body.mimeType === 'string' && ALLOWED_MIMES.has(body.mimeType)
-        ? body.mimeType
-        : '';
+      typeof body.mimeType === 'string' && ALLOWED_MIMES.has(body.mimeType) ? body.mimeType : '';
 
     const imageBase64 = typeof body.imageBase64 === 'string' ? body.imageBase64.trim() : '';
 
@@ -254,8 +339,8 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: 'Изображение слишком большое для анализа ИИ.' }, 413);
     }
 
-    // 3. Отправляем мультимодальный запрос в быструю модель Gemini с фолбэком
-    const prompt = buildPrompt(album);
+    // 3. Отправляем мультимодальный запрос с системным промптом
+    const promptConfig = buildPromptsForField({ field, album, currentTitle });
     const triedModels = new Set<string>();
     const modelsQueue: ModelCandidate[] = [...PREFERRED_MODELS];
 
@@ -271,7 +356,11 @@ Deno.serve(async (req: Request) => {
       const result = await callGeminiModel({
         candidate,
         apiKey: geminiApiKey,
-        prompt,
+        systemInstruction: promptConfig.systemInstruction,
+        userPrompt: promptConfig.userPrompt,
+        temperature: promptConfig.temperature,
+        maxOutputTokens: promptConfig.maxOutputTokens,
+        responseSchema: promptConfig.responseSchema,
         mimeType,
         imageBase64,
       });
@@ -280,7 +369,7 @@ Deno.serve(async (req: Request) => {
       finalPayload = result.payload;
 
       if (result.status >= 200 && result.status < 300) {
-        console.log(`Gemini ok [${candidate.model}] ${Date.now() - startedAt}ms`);
+        console.log(`Gemini ok [${candidate.model}] field=${field} ${Date.now() - startedAt}ms`);
         succeeded = true;
         break;
       }
@@ -307,7 +396,7 @@ Deno.serve(async (req: Request) => {
       const apiMsg = finalPayload.error?.message?.trim();
       if (finalStatus === 429) {
         return jsonResponse(
-          { error: 'Слишком много запросов к Gemini. Попробуй через минуту или отредактируй вручную.' },
+          { error: 'Слишком много запросов к Gemini. Попробуй через минуту или введи вручную.' },
           429
         );
       }
@@ -333,7 +422,7 @@ Deno.serve(async (req: Request) => {
       .trim();
 
     if (!rawText) {
-      return jsonResponse({ error: 'ИИ не смог придумать подпись для этого кадра.' }, 502);
+      return jsonResponse({ error: 'ИИ не смог придумать текст для этого кадра.' }, 502);
     }
 
     let parsed: { title?: unknown; caption?: unknown };
@@ -344,16 +433,32 @@ Deno.serve(async (req: Request) => {
       return jsonResponse({ error: 'ИИ вернул неожиданный формат ответа.' }, 502);
     }
 
-    const title = cleanText(parsed.title, 80);
-    const caption = cleanText(parsed.caption, 240);
+    if (field === 'title') {
+      const title = sanitizeField(parsed.title, 'title', 80);
+      if (!title) {
+        return jsonResponse({ error: 'ИИ вернул пустое название. Попробуй ещё раз.' }, 502);
+      }
+      return jsonResponse({ title }, 200);
+    }
+
+    if (field === 'caption') {
+      const caption = sanitizeField(parsed.caption, 'caption', 240);
+      if (!caption) {
+        return jsonResponse({ error: 'ИИ вернул пустое описание. Попробуй ещё раз.' }, 502);
+      }
+      return jsonResponse({ caption }, 200);
+    }
+
+    const title = sanitizeField(parsed.title, 'title', 80);
+    const caption = sanitizeField(parsed.caption, 'caption', 240);
 
     if (!title) {
-      return jsonResponse({ error: 'ИИ вернул пустое название. Попробуй перегенерировать.' }, 502);
+      return jsonResponse({ error: 'ИИ вернул пустое название. Попробуй ещё раз.' }, 502);
     }
 
     return jsonResponse({ title, caption }, 200);
   } catch (err) {
     console.error('Unexpected generate-photo-caption error:', err);
-    return jsonResponse({ error: 'Внутренняя ошибка генерации подписи.' }, 500);
+    return jsonResponse({ error: 'Внутренняя ошибка генерации текста.' }, 500);
   }
 });
