@@ -38,10 +38,15 @@ goroh-i-apelsin/
 ├── package.json              # Скрипты разработки, проверки типов и сборки
 ├── tsconfig.json             # Строгий конфиг TypeScript
 ├── vite.config.ts            # Конфигурация Vite (относительный base для GitHub Pages)
+├── prompts/
+│   ├── title-system-prompt.md    # Системный промпт для AI-генерации названий фото
+│   └── caption-system-prompt.md  # Системный промпт для AI-генерации описаний фото
 └── src/
     ├── main.ts               # Точка входа: подключение стилей и связывание модулей UI
     ├── config/
     │   └── supabase.ts       # Публичный URL и publishable-ключ проекта Supabase
+    ├── prompts/
+    │   └── index.ts          # Импорт системных промптов, user-билдеры и санитайзер ответов API
     ├── types/
     │   ├── album.ts          # Типы AlbumId, FactCategoryId, Album, PhotoItem, CatFact
     │   └── auth.ts           # Типы AuthRole, AuthState, AuthVerifyResult
@@ -157,6 +162,11 @@ goroh-i-apelsin/
   - Создана и задеплоена Supabase Edge Function `generate-photo-caption` (`supabase/functions/generate-photo-caption/index.ts`) с проверкой JWT редактора и вызовом `gemini-3.5-flash-lite` (с фолбэком на `gemini-3.8-flash`) по секрету `GEMINI_API_KEY`.
   - В `src/utils/image.ts` добавлена подготовка компактного JPEG-превью (`prepareImageForAi`), в `src/services/ai.ts` — клиентский вызов генерации.
   - В окне загрузки (`index.html`, `src/ui/upload.ts`, `src/styles/upload.css`) поля ввода заменены на отображение сгенерированного текста с кнопкой-иконкой редактирования в конце каждой строки и кнопкой перегенерации.
+
+- **Этап 5 (ветка `feat/ai-caption-prompts`) — Системные промпты для AI-генерации названий и описаний:**
+  - Из таблицы `public.photos` выгружены все 25 названий и 24 описания альбома.
+  - Созданы два системных промпта (`prompts/title-system-prompt.md` и `prompts/caption-system-prompt.md`), оптимизированные под лёгкие/быстрые модели по API: жёсткий формат, анти-штампы, контрастные пары «плохо -> хорошо» и эталонные примеры из базы.
+  - Добавлен типизированный модуль `src/prompts/index.ts` с пресетами генерации (`AI_TEXT_PRESETS`), билдерами user-промптов и санитайзером ответов (`sanitizeGeneratedText`).
 
 ---
 
