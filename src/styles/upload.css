@@ -653,3 +653,31 @@
     align-items: stretch;
   }
 }
+
+@media (max-width: 640px) {
+  .photo-card--add {
+    min-height: 190px;
+    padding: 16px 10px;
+    gap: 8px;
+  }
+
+  .photo-card-add__plus {
+    width: 56px;
+    height: 56px;
+    border-radius: 18px;
+  }
+
+  .photo-card-add__plus svg {
+    width: 30px;
+    height: 30px;
+  }
+
+  .photo-card-add__title {
+    font-size: 0.9rem;
+  }
+
+  .photo-card-add__hint {
+    font-size: 0.74rem;
+    line-height: 1.35;
+  }
+}
