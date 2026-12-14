@@ -37,6 +37,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   const lightbox = requireElement<HTMLDivElement>('lightbox');
   const backdrop = requireElement<HTMLDivElement>('lightboxBackdrop');
   const card = requireElement<HTMLElement>('lightboxCard');
+  const mediaWrap = card.querySelector<HTMLDivElement>('.lightbox__media-wrap');
   const closeBtn = requireElement<HTMLButtonElement>('lightboxClose');
   const prevBtn = requireElement<HTMLButtonElement>('lightboxPrev');
   const nextBtn = requireElement<HTMLButtonElement>('lightboxNext');
@@ -71,6 +72,72 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   let activeFactTopic: FactTopicFilter = 'all';
   let currentFactIndex = 0;
   let touchStartX: number | null = null;
+  let touchStartY: number | null = null;
+  let touchStartTime = 0;
+  let lastDeltaX = 0;
+  let swipeAxis: 'pending' | 'x' | 'y' | null = null;
+  let snapBackAnim: Animation | null = null;
+  const preloadedUrls = new Set<string>();
+
+  function clearSwipeTransform(): void {
+    snapBackAnim?.cancel();
+    snapBackAnim = null;
+    img.style.transform = '';
+    img.style.opacity = '';
+  }
+
+  function resetTouchState(): void {
+    touchStartX = null;
+    touchStartY = null;
+    touchStartTime = 0;
+    lastDeltaX = 0;
+    swipeAxis = null;
+  }
+
+  function snapImageBack(fromX: number, fromOpacity: number): void {
+    clearSwipeTransform();
+    if (Math.abs(fromX) < 1) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    if (prefersReduced || typeof img.animate !== 'function') return;
+
+    snapBackAnim = img.animate(
+      [
+        { transform: `translate3d(${fromX}px, 0, 0)`, opacity: fromOpacity },
+        { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+      ],
+      {
+        duration: 280,
+        easing: 'cubic-bezier(0.22, 1.18, 0.36, 1)',
+      }
+    );
+    snapBackAnim.onfinish = () => {
+      snapBackAnim = null;
+    };
+    snapBackAnim.oncancel = () => {
+      snapBackAnim = null;
+    };
+  }
+
+  function preloadAdjacentPhotos(photoIndex: number): void {
+    if (photos.length <= 1) return;
+    const neighborIndices = [
+      (photoIndex + 1) % photos.length,
+      (photoIndex - 1 + photos.length) % photos.length,
+    ];
+    neighborIndices.forEach((idx) => {
+      const src = photos[idx]?.src;
+      if (!src || preloadedUrls.has(src)) return;
+      preloadedUrls.add(src);
+      const preloader = new Image();
+      preloader.decoding = 'async';
+      preloader.src = src;
+    });
+  }
 
   function getFilteredFactIndices(topic: FactTopicFilter): number[] {
     if (topic === 'all') {
@@ -210,6 +277,8 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     if (!photo) return;
 
     currentPhotoIndex = photoIndex;
+    clearSwipeTransform();
+    resetTouchState();
     resetDeleteConfirm();
 
     img.src = photo.src;
@@ -225,6 +294,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     activeFactTopic = 'all';
     syncTopicPills();
     renderFact(photo.factIndex, animateSwap);
+    preloadAdjacentPhotos(photoIndex);
 
     if (animateSwap) {
       animateSlideSwap(img, direction);
@@ -276,6 +346,8 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   function close(): void {
     if (!isOpen || isAnimating || isDeleting) return;
     isAnimating = true;
+    clearSwipeTransform();
+    resetTouchState();
     resetDeleteConfirm();
 
     const currentPhoto = photos[currentPhotoIndex];
@@ -382,28 +454,112 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     }
   });
 
-  card.addEventListener(
-    'touchstart',
-    (event) => {
-      if (event.touches.length === 1) {
-        touchStartX = event.touches[0].clientX;
-      }
-    },
-    { passive: true }
-  );
+  if (mediaWrap) {
+    mediaWrap.addEventListener(
+      'touchstart',
+      (event) => {
+        if (!isOpen || isAnimating || isDeleting || photos.length <= 1) {
+          resetTouchState();
+          return;
+        }
+        if (event.touches.length !== 1) {
+          if (swipeAxis === 'x') {
+            snapImageBack(lastDeltaX, Number.parseFloat(img.style.opacity) || 1);
+          }
+          resetTouchState();
+          return;
+        }
+        const target = event.target as HTMLElement | null;
+        if (target?.closest('.lightbox__nav')) {
+          resetTouchState();
+          return;
+        }
 
-  card.addEventListener(
-    'touchend',
-    (event) => {
+        clearSwipeTransform();
+        touchStartX = event.touches[0].clientX;
+        touchStartY = event.touches[0].clientY;
+        touchStartTime = performance.now();
+        lastDeltaX = 0;
+        swipeAxis = 'pending';
+      },
+      { passive: true }
+    );
+
+    mediaWrap.addEventListener(
+      'touchmove',
+      (event) => {
+        if (touchStartX === null || touchStartY === null || swipeAxis === 'y') return;
+
+        if (event.touches.length !== 1) {
+          if (swipeAxis === 'x') {
+            snapImageBack(lastDeltaX, Number.parseFloat(img.style.opacity) || 1);
+          }
+          resetTouchState();
+          return;
+        }
+
+        const dx = event.touches[0].clientX - touchStartX;
+        const dy = event.touches[0].clientY - touchStartY;
+
+        if (swipeAxis === 'pending') {
+          if (Math.hypot(dx, dy) < 10) return;
+          if (Math.abs(dx) > Math.abs(dy) * 1.15) {
+            swipeAxis = 'x';
+          } else {
+            swipeAxis = 'y';
+            return;
+          }
+        }
+
+        if (swipeAxis === 'x') {
+          event.preventDefault();
+          const maxDrag = Math.max(mediaWrap.clientWidth * 0.7, 180);
+          const clampedDx = Math.max(-maxDrag, Math.min(maxDrag, dx));
+          lastDeltaX = clampedDx;
+
+          const progress = Math.min(
+            1,
+            Math.abs(clampedDx) / Math.max(mediaWrap.clientWidth * 0.6, 180)
+          );
+          img.style.transform = `translate3d(${clampedDx}px, 0, 0)`;
+          img.style.opacity = String(1 - progress * 0.45);
+        }
+      },
+      { passive: false }
+    );
+
+    const handleSwipeEnd = (event: TouchEvent): void => {
       if (touchStartX === null) return;
-      const deltaX = event.changedTouches[0].clientX - touchStartX;
-      touchStartX = null;
-      if (Math.abs(deltaX) > 48) {
-        stepPhoto(deltaX < 0 ? 1 : -1);
+
+      const wasHorizontal = swipeAxis === 'x';
+      const elapsed = performance.now() - touchStartTime;
+      const rawDx = event.changedTouches[0]
+        ? event.changedTouches[0].clientX - touchStartX
+        : lastDeltaX;
+      const visualDx = lastDeltaX;
+      const visualOpacity = Number.parseFloat(img.style.opacity) || 1;
+      resetTouchState();
+
+      if (!wasHorizontal) return;
+      if (event.type === 'touchcancel') {
+        snapImageBack(visualDx, visualOpacity);
+        return;
       }
-    },
-    { passive: true }
-  );
+
+      const passedDistance = Math.abs(rawDx) >= 52;
+      const passedQuickFlick = Math.abs(rawDx) >= 24 && elapsed <= 260;
+
+      if ((passedDistance || passedQuickFlick) && !isAnimating && !isDeleting) {
+        clearSwipeTransform();
+        stepPhoto(rawDx < 0 ? 1 : -1);
+      } else {
+        snapImageBack(visualDx, visualOpacity);
+      }
+    };
+
+    mediaWrap.addEventListener('touchend', handleSwipeEnd, { passive: true });
+    mediaWrap.addEventListener('touchcancel', handleSwipeEnd, { passive: true });
+  }
 
   return { open, close };
 }
