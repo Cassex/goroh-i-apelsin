@@ -1,6 +1,7 @@
+import { ALBUMS } from '../data/albums';
 import { FACTS, FACT_CATEGORIES } from '../data/facts';
 import { authService } from '../services/auth';
-import { deletePhoto } from '../services/photos';
+import { deletePhoto, movePhotoToAlbum } from '../services/photos';
 import {
   animateFactSwap,
   animateSlideSwap,
@@ -9,7 +10,7 @@ import {
   spawnSparkles,
 } from '../animations/flip';
 import { CATEGORY_ICONS } from './icons';
-import type { FactTopicFilter, PhotoItem } from '../types/album';
+import type { AlbumId, FactTopicFilter, PhotoItem } from '../types/album';
 
 export interface LightboxController {
   open(photos: PhotoItem[], index: number, cardEl: HTMLButtonElement): void;
@@ -19,6 +20,7 @@ export interface LightboxController {
 interface LightboxOptions {
   findCardByPhotoId: (photoId: string) => HTMLButtonElement | null;
   onPhotoDeleted?: (photo: PhotoItem) => void;
+  onPhotoMoved?: (photo: PhotoItem, fromAlbum: AlbumId) => void;
 }
 
 function requireElement<T extends HTMLElement>(id: string): T {
@@ -44,6 +46,12 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   const img = requireElement<HTMLImageElement>('lightboxImg');
   const counter = requireElement<HTMLDivElement>('lightboxCounter');
   const petChip = requireElement<HTMLSpanElement>('lightboxPet');
+  const editorActions = requireElement<HTMLDivElement>('lightboxEditorActions');
+  const moveBtn = requireElement<HTMLButtonElement>('lightboxMoveBtn');
+  const movePanel = requireElement<HTMLDivElement>('lightboxMovePanel');
+  const moveCancelBtn = requireElement<HTMLButtonElement>('lightboxMoveCancel');
+  const moveTargets = requireElement<HTMLDivElement>('lightboxMoveTargets');
+  const moveError = requireElement<HTMLParagraphElement>('lightboxMoveError');
   const deleteBtn = requireElement<HTMLButtonElement>('lightboxDeleteBtn');
   const deleteConfirm = requireElement<HTMLDivElement>('lightboxDeleteConfirm');
   const deleteCancelBtn = requireElement<HTMLButtonElement>('lightboxDeleteCancel');
@@ -66,6 +74,8 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   let isAnimating = false;
   let isDeleting = false;
   let isConfirmingDelete = false;
+  let isMoving = false;
+  let isMovePanelOpen = false;
   let photos: PhotoItem[] = [];
   let currentPhotoIndex = 0;
   let activeCardEl: HTMLButtonElement | null = null;
@@ -78,6 +88,19 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   let swipeAxis: 'pending' | 'x' | 'y' | null = null;
   let snapBackAnim: Animation | null = null;
   const preloadedUrls = new Set<string>();
+
+  function isBusy(): boolean {
+    return isDeleting || isMoving;
+  }
+
+  function syncEditorActionsVisibility(): void {
+    const isEditor = authService.isEditor();
+    editorActions.hidden = !isEditor;
+    deleteBtn.hidden = !isEditor || isConfirmingDelete;
+    moveBtn.hidden = !isEditor;
+    moveBtn.setAttribute('aria-expanded', isMovePanelOpen ? 'true' : 'false');
+    moveBtn.classList.toggle('is-active', isMovePanelOpen);
+  }
 
   function clearSwipeTransform(): void {
     snapBackAnim?.cancel();
@@ -204,28 +227,187 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     deleteConfirm.hidden = true;
     deleteError.hidden = true;
     deleteError.textContent = '';
-    deleteBtn.hidden = !authService.isEditor();
     deleteCancelBtn.disabled = false;
     deleteConfirmBtn.disabled = false;
     deleteConfirmBtn.textContent = 'Удалить';
+    moveBtn.disabled = isMoving;
+    syncEditorActionsVisibility();
   }
 
   function openDeleteConfirm(): void {
-    if (isAnimating || isDeleting || !authService.isEditor()) return;
+    if (isAnimating || isBusy() || !authService.isEditor()) return;
+    resetMovePanel();
     isConfirmingDelete = true;
     deleteConfirm.hidden = false;
-    deleteBtn.hidden = true;
     deleteError.hidden = true;
     deleteError.textContent = '';
+    syncEditorActionsVisibility();
     deleteCancelBtn.focus({ preventScroll: true });
   }
 
+  function resetMovePanel(): void {
+    isMovePanelOpen = false;
+    movePanel.hidden = true;
+    moveError.hidden = true;
+    moveError.textContent = '';
+    moveCancelBtn.disabled = false;
+    moveBtn.disabled = isDeleting;
+    deleteBtn.disabled = isDeleting;
+    moveTargets
+      .querySelectorAll<HTMLButtonElement>('.lightbox__move-target')
+      .forEach((btn) => {
+        btn.disabled = false;
+      });
+    syncEditorActionsVisibility();
+  }
+
+  function renderMoveTargets(currentAlbum: AlbumId): void {
+    moveTargets.innerHTML = '';
+    const fragment = document.createDocumentFragment();
+
+    ALBUMS.filter((album) => album.id !== currentAlbum).forEach((album) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `lightbox__move-target lightbox__move-target--${album.id}`;
+      btn.dataset.targetAlbum = album.id;
+      btn.innerHTML = `
+        <span>${album.name}</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 12h14" />
+          <path d="M13 6l6 6-6 6" />
+        </svg>
+      `;
+      btn.addEventListener('click', () => {
+        void handleMoveToAlbum(album.id, btn);
+      });
+      fragment.appendChild(btn);
+    });
+
+    moveTargets.appendChild(fragment);
+  }
+
+  function openMovePanel(): void {
+    if (isAnimating || isBusy() || !authService.isEditor()) return;
+    if (isMovePanelOpen) {
+      resetMovePanel();
+      moveBtn.focus({ preventScroll: true });
+      return;
+    }
+
+    const photo = photos[currentPhotoIndex];
+    if (!photo) return;
+
+    resetDeleteConfirm();
+    renderMoveTargets(photo.album);
+    isMovePanelOpen = true;
+    movePanel.hidden = false;
+    moveError.hidden = true;
+    moveError.textContent = '';
+    syncEditorActionsVisibility();
+
+    const firstTarget = moveTargets.querySelector<HTMLButtonElement>('.lightbox__move-target');
+    firstTarget?.focus({ preventScroll: true });
+  }
+
+  function closeWithoutFlip(restoreFocusEl: HTMLElement | null = null): void {
+    if (!isOpen || isAnimating || isBusy()) return;
+    isAnimating = true;
+    clearSwipeTransform();
+    resetTouchState();
+    resetDeleteConfirm();
+    resetMovePanel();
+
+    if (activeCardEl) {
+      activeCardEl.classList.remove('is-flip-hidden');
+      activeCardEl = null;
+    }
+
+    lightbox.classList.remove('is-open');
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    const finalize = (): void => {
+      lightbox.hidden = true;
+      document.body.classList.remove('is-modal-open');
+      if (restoreFocusEl && restoreFocusEl.isConnected) {
+        restoreFocusEl.focus({ preventScroll: true });
+      }
+      isOpen = false;
+      isAnimating = false;
+    };
+
+    if (prefersReduced) {
+      finalize();
+    } else {
+      window.setTimeout(finalize, 240);
+    }
+  }
+
+  async function handleMoveToAlbum(
+    targetAlbum: AlbumId,
+    triggerBtn: HTMLButtonElement
+  ): Promise<void> {
+    if (isBusy() || isAnimating || !authService.isEditor()) return;
+    const photo = photos[currentPhotoIndex];
+    if (!photo || photo.album === targetAlbum) return;
+
+    const remainingPhotos = photos.filter((item) => item.id !== photo.id);
+    const fallbackPhoto =
+      remainingPhotos[Math.min(currentPhotoIndex, remainingPhotos.length - 1)] ?? null;
+    const originalMarkup = triggerBtn.innerHTML;
+
+    isMoving = true;
+    moveBtn.disabled = true;
+    deleteBtn.disabled = true;
+    moveCancelBtn.disabled = true;
+    moveError.hidden = true;
+    moveError.textContent = '';
+
+    const targetButtons = Array.from(
+      moveTargets.querySelectorAll<HTMLButtonElement>('.lightbox__move-target')
+    );
+    targetButtons.forEach((btn) => {
+      btn.disabled = true;
+    });
+    triggerBtn.textContent = 'Переносим...';
+
+    try {
+      const updatedPhoto = await movePhotoToAlbum(photo, targetAlbum);
+      photos = remainingPhotos;
+      options.onPhotoMoved?.(updatedPhoto, photo.album);
+
+      isMoving = false;
+      resetMovePanel();
+
+      const fallbackFocusEl = fallbackPhoto
+        ? options.findCardByPhotoId(fallbackPhoto.id)
+        : document.getElementById('galleryAddPhotoCard');
+      closeWithoutFlip(fallbackFocusEl);
+    } catch (err) {
+      isMoving = false;
+      moveBtn.disabled = false;
+      deleteBtn.disabled = false;
+      moveCancelBtn.disabled = false;
+      triggerBtn.innerHTML = originalMarkup;
+      targetButtons.forEach((btn) => {
+        btn.disabled = false;
+      });
+      moveError.textContent =
+        err instanceof Error ? err.message : 'Не удалось перенести фотографию.';
+      moveError.hidden = false;
+    }
+  }
+
   async function handleConfirmDelete(): Promise<void> {
-    if (isDeleting || isAnimating || !authService.isEditor()) return;
+    if (isBusy() || isAnimating || !authService.isEditor()) return;
     const photo = photos[currentPhotoIndex];
     if (!photo) return;
 
     isDeleting = true;
+    moveBtn.disabled = true;
     deleteCancelBtn.disabled = true;
     deleteConfirmBtn.disabled = true;
     deleteConfirmBtn.textContent = 'Удаляем...';
@@ -236,12 +418,11 @@ export function initLightbox(options: LightboxOptions): LightboxController {
       await deletePhoto(photo);
       photos = photos.filter((item) => item.id !== photo.id);
       options.onPhotoDeleted?.(photo);
+      isDeleting = false;
       resetDeleteConfirm();
 
       if (photos.length === 0) {
-        activeCardEl = null;
-        isDeleting = false;
-        close();
+        closeWithoutFlip(document.getElementById('galleryAddPhotoCard'));
         return;
       }
 
@@ -261,14 +442,14 @@ export function initLightbox(options: LightboxOptions): LightboxController {
 
       populate(nextIndex, true, 1);
     } catch (err) {
+      isDeleting = false;
+      moveBtn.disabled = false;
       deleteCancelBtn.disabled = false;
       deleteConfirmBtn.disabled = false;
       deleteConfirmBtn.textContent = 'Удалить';
       deleteError.textContent =
         err instanceof Error ? err.message : 'Не удалось удалить фотографию.';
       deleteError.hidden = false;
-    } finally {
-      isDeleting = false;
     }
   }
 
@@ -280,6 +461,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     clearSwipeTransform();
     resetTouchState();
     resetDeleteConfirm();
+    resetMovePanel();
 
     img.src = photo.src;
     img.alt = `${photo.pet} — ${photo.title}`;
@@ -344,11 +526,12 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   }
 
   function close(): void {
-    if (!isOpen || isAnimating || isDeleting) return;
+    if (!isOpen || isAnimating || isBusy()) return;
     isAnimating = true;
     clearSwipeTransform();
     resetTouchState();
     resetDeleteConfirm();
+    resetMovePanel();
 
     const currentPhoto = photos[currentPhotoIndex];
     const destCard = currentPhoto
@@ -379,7 +562,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   }
 
   function stepPhoto(delta: number): void {
-    if (!isOpen || isAnimating || isDeleting || photos.length === 0) return;
+    if (!isOpen || isAnimating || isBusy() || photos.length === 0) return;
     const nextIndex = (currentPhotoIndex + delta + photos.length) % photos.length;
 
     if (activeCardEl) {
@@ -409,9 +592,15 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   prevBtn.addEventListener('click', () => stepPhoto(-1));
   nextBtn.addEventListener('click', () => stepPhoto(1));
   factNextBtn.addEventListener('click', showNextFact);
+  moveBtn.addEventListener('click', openMovePanel);
+  moveCancelBtn.addEventListener('click', () => {
+    if (isBusy()) return;
+    resetMovePanel();
+    moveBtn.focus({ preventScroll: true });
+  });
   deleteBtn.addEventListener('click', openDeleteConfirm);
   deleteCancelBtn.addEventListener('click', () => {
-    if (isDeleting) return;
+    if (isBusy()) return;
     resetDeleteConfirm();
     deleteBtn.focus({ preventScroll: true });
   });
@@ -422,8 +611,9 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   authService.subscribe((state) => {
     if (state.role !== 'editor') {
       resetDeleteConfirm();
-    } else if (!isConfirmingDelete) {
-      deleteBtn.hidden = false;
+      resetMovePanel();
+    } else {
+      syncEditorActionsVisibility();
     }
   });
 
@@ -436,10 +626,13 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   });
 
   document.addEventListener('keydown', (event) => {
-    if (!isOpen || isDeleting) return;
+    if (!isOpen || isBusy()) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (isConfirmingDelete) {
+      if (isMovePanelOpen) {
+        resetMovePanel();
+        moveBtn.focus({ preventScroll: true });
+      } else if (isConfirmingDelete) {
         resetDeleteConfirm();
         deleteBtn.focus({ preventScroll: true });
       } else {
@@ -458,7 +651,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     mediaWrap.addEventListener(
       'touchstart',
       (event) => {
-        if (!isOpen || isAnimating || isDeleting || photos.length <= 1) {
+        if (!isOpen || isAnimating || isBusy() || photos.length <= 1) {
           resetTouchState();
           return;
         }
@@ -549,7 +742,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
       const passedDistance = Math.abs(rawDx) >= 52;
       const passedQuickFlick = Math.abs(rawDx) >= 24 && elapsed <= 260;
 
-      if ((passedDistance || passedQuickFlick) && !isAnimating && !isDeleting) {
+      if ((passedDistance || passedQuickFlick) && !isAnimating && !isBusy()) {
         clearSwipeTransform();
         stepPhoto(rawDx < 0 ? 1 : -1);
       } else {

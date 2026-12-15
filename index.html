@@ -214,21 +214,51 @@
         <div class="lightbox__caption-block" id="lightboxCaptionBlock">
           <div class="lightbox__meta-row">
             <span class="pet-chip" id="lightboxPet"></span>
-            <button
-              type="button"
-              class="lightbox__delete-btn"
-              id="lightboxDeleteBtn"
-              aria-label="Удалить фотографию"
-              hidden
-            >
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <path d="M3 6h18" />
-                <path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6" />
-                <path d="M19 6l-1 13.5A2 2 0 0 1 16 21H8a2 2 0 0 1-2-1.5L5 6" />
-                <path d="M10 11v6M14 11v6" />
-              </svg>
-              <span>Удалить</span>
-            </button>
+            <div class="lightbox__editor-actions" id="lightboxEditorActions" hidden>
+              <button
+                type="button"
+                class="lightbox__move-btn"
+                id="lightboxMoveBtn"
+                aria-label="Перенести фотографию в другой альбом"
+                aria-expanded="false"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" />
+                  <path d="M9 13h6" />
+                  <path d="M12.5 10.5L15 13l-2.5 2.5" />
+                </svg>
+                <span>Перенести</span>
+              </button>
+              <button
+                type="button"
+                class="lightbox__delete-btn"
+                id="lightboxDeleteBtn"
+                aria-label="Удалить фотографию"
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M3 6h18" />
+                  <path d="M8 6V4.5A1.5 1.5 0 0 1 9.5 3h5A1.5 1.5 0 0 1 16 4.5V6" />
+                  <path d="M19 6l-1 13.5A2 2 0 0 1 16 21H8a2 2 0 0 1-2-1.5L5 6" />
+                  <path d="M10 11v6M14 11v6" />
+                </svg>
+                <span>Удалить</span>
+              </button>
+            </div>
+          </div>
+          <div class="lightbox__move-panel" id="lightboxMovePanel" hidden>
+            <div class="lightbox__move-header">
+              <p class="lightbox__move-prompt">Перенести фото в альбом:</p>
+              <button type="button" class="lightbox__move-cancel" id="lightboxMoveCancel">
+                Отмена
+              </button>
+            </div>
+            <div
+              class="lightbox__move-targets"
+              id="lightboxMoveTargets"
+              role="group"
+              aria-label="Выбор целевого альбома"
+            ></div>
+            <p class="lightbox__move-error" id="lightboxMoveError" role="alert" hidden></p>
           </div>
           <div class="lightbox__delete-confirm" id="lightboxDeleteConfirm" hidden>
             <p class="lightbox__delete-prompt">Удалить это фото из альбома?</p>
