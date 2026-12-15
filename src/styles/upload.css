@@ -417,6 +417,8 @@
 .upload-album-pill.is-active {
   border-color: transparent;
   background: linear-gradient(120deg, #ff8ec0 0%, #72c4ff 100%);
+  background-origin: border-box;
+  background-clip: border-box;
   color: #ffffff;
   box-shadow: 0 8px 18px rgba(246, 111, 169, 0.24);
 }
@@ -522,6 +524,8 @@
   transform: translateY(-2px) scale(1.06);
   border-color: transparent;
   background: linear-gradient(135deg, #ff86bc 0%, #6ac2ff 100%);
+  background-origin: border-box;
+  background-clip: border-box;
   color: #ffffff;
   box-shadow: 0 10px 22px rgba(246, 111, 169, 0.28);
 }
@@ -544,6 +548,8 @@
   opacity: 1;
   border-color: transparent;
   background: linear-gradient(135deg, #ff86bc 0%, #6ac2ff 100%);
+  background-origin: border-box;
+  background-clip: border-box;
   color: #ffffff;
   cursor: wait;
   box-shadow: 0 8px 20px rgba(87, 181, 248, 0.3);

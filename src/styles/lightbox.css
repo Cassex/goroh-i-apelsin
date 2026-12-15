@@ -373,6 +373,8 @@
 
 .lightbox__move-target--goroh:hover:not(:disabled) {
   background: linear-gradient(120deg, #ff96c4, #f66fa9);
+  background-origin: border-box;
+  background-clip: border-box;
   border-color: transparent;
   color: #ffffff;
   transform: translateY(-1px) scale(1.03);
@@ -387,6 +389,8 @@
 
 .lightbox__move-target--apelsin:hover:not(:disabled) {
   background: linear-gradient(120deg, #7bc8ff, #4caef5);
+  background-origin: border-box;
+  background-clip: border-box;
   border-color: transparent;
   color: #ffffff;
   transform: translateY(-1px) scale(1.03);
@@ -401,6 +405,8 @@
 
 .lightbox__move-target--both:hover:not(:disabled) {
   background: linear-gradient(120deg, #ff8ec0 0%, #72c4ff 100%);
+  background-origin: border-box;
+  background-clip: border-box;
   border-color: transparent;
   color: #ffffff;
   transform: translateY(-1px) scale(1.03);
@@ -593,6 +599,8 @@
 
 .topic-pill.is-active {
   background: linear-gradient(120deg, #ff8ec0, #7bc8ff);
+  background-origin: border-box;
+  background-clip: border-box;
   color: #ffffff;
   border-color: transparent;
 }
