@@ -15,7 +15,7 @@ const DISCOVERED_PET_STORAGE_KEY = 'goroh_apelsin_discovered_pet_facts_v1';
 const PET_UNLOCKED_STORAGE_KEY = 'goroh_apelsin_pet_fact_unlocked_v1';
 const FAVORITES_STORAGE_KEY = 'goroh_apelsin_fav_facts_v1';
 
-const PET_FACT_DROP_CHANCE = 0.1;
+const PET_FACT_DROP_CHANCE = 0.15;
 const MIN_GENERAL_BETWEEN_PET_DROPS = 2;
 
 export interface TopicFactPosition {
@@ -202,15 +202,13 @@ export function createFactDeck(initialPetFacts: readonly PetFact[] = []): FactDe
     if (eligible.length === 0) return null;
 
     let candidates = eligible.filter(
-      (item) =>
-        !seenPetCycle.has(item.id) &&
-        `pet:${item.id}` !== currentKey &&
-        item.id !== lastPetFactId
+      (item) => !seenPetCycle.has(item.id) && `pet:${item.id}` !== currentKey
     );
 
     if (candidates.length === 0) {
       // Все подходящие особенности просмотрены — начинаем свежий цикл, не повторяя последнюю
       eligible.forEach((item) => seenPetCycle.delete(item.id));
+      writeStringSet(SEEN_PET_STORAGE_KEY, seenPetCycle);
       candidates = eligible.filter(
         (item) => `pet:${item.id}` !== currentKey && item.id !== lastPetFactId
       );
@@ -289,7 +287,7 @@ export function createFactDeck(initialPetFacts: readonly PetFact[] = []): FactDe
       return { item: favs[nextIdx] ?? favs[0], newlyUnlockedPetEditor: false };
     }
 
-    // 10% шанс выпадения редкой «Особенности» при соблюдении кулдауна
+    // 15% шанс выпадения редкой «Особенности» при соблюдении кулдауна
     const eligiblePets = getEligiblePetFacts(petFacts, album);
     const canRollPetFact =
       eligiblePets.length > 0 && generalSinceLastPetDrop >= MIN_GENERAL_BETWEEN_PET_DROPS;
