@@ -14,6 +14,7 @@ export interface GalleryController {
   getCurrentPhotos(): PhotoItem[];
   findCardByPhotoId(photoId: string): HTMLButtonElement | null;
   appendUploadedPhoto(photo: PhotoItem): void;
+  movePhoto(updatedPhoto: PhotoItem): void;
   removePhoto(photoId: string): void;
   refreshPhotos(): Promise<void>;
 }
@@ -382,6 +383,55 @@ export function initGallery(options: GalleryOptions): GalleryController {
     }
   }
 
+  function movePhoto(updatedPhoto: PhotoItem): void {
+    allPhotos = [
+      ...allPhotos.filter((item) => item.id !== updatedPhoto.id),
+      updatedPhoto,
+    ].sort((a, b) => {
+      if (a.sortOrder !== b.sortOrder) return a.sortOrder - b.sortOrder;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+    updateTabCounts();
+
+    if (updatedPhoto.album !== activeAlbumId) {
+      const cardEl = grid.querySelector<HTMLButtonElement>(
+        `.photo-card[data-photo-id="${updatedPhoto.id}"]`
+      );
+      if (cardEl) {
+        const rect = cardEl.getBoundingClientRect();
+        const isInViewport = rect.bottom > 0 && rect.top < window.innerHeight;
+        if (!isInViewport) {
+          const targetScrollY = Math.max(
+            0,
+            window.scrollY + rect.top - (window.innerHeight - rect.height) / 2
+          );
+          window.scrollTo({ top: targetScrollY, behavior: 'instant' });
+        }
+        cardEl.remove();
+      }
+
+      currentPhotos = getPhotosForAlbum(activeAlbumId);
+      const album = ALBUMS.find((item) => item.id === activeAlbumId) ?? ALBUMS[0];
+      updateBanner(album, `${currentPhotos.length} фото`, true);
+
+      if (currentPhotos.length === 0 && !isEditor) {
+        syncAddCardInGrid();
+      }
+
+      const targetTab = switcher.querySelector<HTMLButtonElement>(
+        `.album-tab[data-album="${updatedPhoto.album}"]`
+      );
+      if (targetTab) {
+        window.setTimeout(() => {
+          const tabRect = targetTab.getBoundingClientRect();
+          if (tabRect.bottom > 0 && tabRect.top < window.innerHeight) {
+            spawnSparkles(targetTab);
+          }
+        }, 260);
+      }
+    }
+  }
+
   function renderTabs(): void {
     ALBUMS.forEach((album) => {
       const btn = document.createElement('button');
@@ -447,6 +497,7 @@ export function initGallery(options: GalleryOptions): GalleryController {
     findCardByPhotoId: (photoId: string) =>
       grid.querySelector<HTMLButtonElement>(`.photo-card[data-photo-id="${photoId}"]`),
     appendUploadedPhoto,
+    movePhoto,
     removePhoto,
     refreshPhotos: () => loadPhotos(false),
   };

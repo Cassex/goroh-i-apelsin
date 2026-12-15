@@ -5,6 +5,7 @@ import './styles/lightbox.css';
 import './styles/auth.css';
 import './styles/upload.css';
 
+import { ALBUMS } from './data/albums';
 import { initAuthUI } from './ui/auth';
 import { initGallery } from './ui/gallery';
 import { initLightbox } from './ui/lightbox';
@@ -40,5 +41,11 @@ lightboxRef = initLightbox({
   onPhotoDeleted: (photo) => {
     gallery.removePhoto(photo.id);
     authUI.showToast(`Фото «${photo.title}» удалено`);
+  },
+  onPhotoMoved: (photo) => {
+    gallery.movePhoto(photo);
+    const targetAlbum = ALBUMS.find((item) => item.id === photo.album);
+    const albumName = targetAlbum?.name ?? photo.pet;
+    authUI.showToast(`Карточка «${photo.title}» перенесена в альбом «${albumName}»`);
   },
 });

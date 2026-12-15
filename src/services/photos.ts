@@ -224,3 +224,66 @@ export async function deletePhoto(photo: PhotoItem): Promise<void> {
     }
   }
 }
+
+/**
+ * Переносит фотографию в другой альбом: обновляет `album`, `pet`, `fact_index` и `sort_order`
+ * в таблице `public.photos` без перезаливки файла в Storage.
+ */
+export async function movePhotoToAlbum(
+  photo: PhotoItem,
+  targetAlbum: AlbumId
+): Promise<PhotoItem> {
+  if (!authService.isEditor()) {
+    throw new Error('Для переноса фотографий нужно войти в режим редактора.');
+  }
+
+  const { data: sessionData } = await supabase.auth.getSession();
+  if (!sessionData.session) {
+    throw new Error('Сессия редактора не найдена. Войди по секретному коду снова.');
+  }
+
+  if (photo.album === targetAlbum) {
+    return photo;
+  }
+
+  const albumMeta = ALBUMS.find((item) => item.id === targetAlbum);
+  if (!albumMeta) {
+    throw new Error('Выбран неизвестный альбом.');
+  }
+
+  // Вычисляем следующий sort_order в целевом альбоме, чтобы фото встало в его конец
+  const { data: lastPhoto } = await supabase
+    .from('photos')
+    .select('sort_order')
+    .eq('album', targetAlbum)
+    .order('sort_order', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  const nextSortOrder =
+    typeof lastPhoto?.sort_order === 'number' ? lastPhoto.sort_order + 1 : 1;
+
+  const { data: updatedRow, error: updateError } = await supabase
+    .from('photos')
+    .update({
+      album: targetAlbum,
+      pet: albumMeta.name,
+      fact_index: pickFactIndexForAlbum(targetAlbum),
+      sort_order: nextSortOrder,
+    })
+    .eq('id', photo.id)
+    .select(
+      'id, slug, album, storage_path, image_url, pet, title, caption, fact_index, sort_order, created_at'
+    )
+    .single();
+
+  if (updateError || !updatedRow) {
+    throw new Error(
+      `Не удалось перенести фото: ${formatPhotoError(
+        updateError?.message ?? 'неизвестная ошибка'
+      )}`
+    );
+  }
+
+  return mapRowToPhoto(updatedRow as PhotoRow);
+}

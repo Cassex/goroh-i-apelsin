@@ -206,30 +206,57 @@
   margin-bottom: 8px;
 }
 
+.lightbox__editor-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lightbox__move-btn,
 .lightbox__delete-btn {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border: 1.5px solid rgba(240, 108, 138, 0.32);
   border-radius: var(--radius-pill);
-  background: rgba(255, 240, 244, 0.9);
-  color: #c9466a;
   font-family: inherit;
   font-size: 0.82rem;
   font-weight: 800;
   cursor: pointer;
   transition: transform 0.25s var(--ease-spring), background 0.2s ease, border-color 0.2s ease,
-    color 0.2s ease, box-shadow 0.2s ease;
+    color 0.2s ease, box-shadow 0.2s ease, opacity 0.2s ease;
 }
 
+.lightbox__move-btn {
+  border: 1.5px solid rgba(87, 181, 248, 0.36);
+  background: rgba(238, 248, 255, 0.94);
+  color: var(--blue-500);
+}
+
+.lightbox__move-btn:hover:not(:disabled),
+.lightbox__move-btn.is-active {
+  transform: translateY(-1px) scale(1.03);
+  background: #dff2ff;
+  border-color: rgba(55, 153, 227, 0.56);
+  color: #217cc2;
+  box-shadow: 0 6px 16px rgba(87, 181, 248, 0.2);
+}
+
+.lightbox__delete-btn {
+  border: 1.5px solid rgba(240, 108, 138, 0.32);
+  background: rgba(255, 240, 244, 0.9);
+  color: #c9466a;
+}
+
+.lightbox__move-btn svg,
 .lightbox__delete-btn svg {
   width: 15px;
   height: 15px;
   flex-shrink: 0;
 }
 
-.lightbox__delete-btn:hover {
+.lightbox__delete-btn:hover:not(:disabled) {
   transform: translateY(-1px) scale(1.03);
   background: #ffe3eb;
   border-color: rgba(226, 78, 114, 0.52);
@@ -237,14 +264,163 @@
   box-shadow: 0 6px 16px rgba(226, 78, 114, 0.16);
 }
 
-.lightbox__delete-btn:active {
+.lightbox__move-btn:active:not(:disabled),
+.lightbox__delete-btn:active:not(:disabled) {
   transform: scale(0.96);
 }
 
+.lightbox__move-btn:disabled,
+.lightbox__delete-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.lightbox__editor-actions[hidden],
+.lightbox__move-btn[hidden],
+.lightbox__move-panel[hidden],
+.lightbox__move-error[hidden],
 .lightbox__delete-btn[hidden],
 .lightbox__delete-confirm[hidden],
 .lightbox__delete-error[hidden] {
   display: none;
+}
+
+.lightbox__move-panel {
+  margin: 4px 0 12px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md, 16px);
+  background: linear-gradient(
+    135deg,
+    rgba(242, 250, 255, 0.96) 0%,
+    rgba(255, 244, 249, 0.94) 100%
+  );
+  border: 1.5px solid rgba(87, 181, 248, 0.32);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.lightbox__move-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.lightbox__move-prompt {
+  margin: 0;
+  font-size: 0.9rem;
+  font-weight: 800;
+  color: var(--ink-900);
+}
+
+.lightbox__move-cancel {
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid rgba(114, 92, 138, 0.22);
+  background: #ffffff;
+  color: var(--ink-700);
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 800;
+  cursor: pointer;
+  transition: transform 0.22s var(--ease-spring), opacity 0.2s ease, background 0.2s ease;
+}
+
+.lightbox__move-cancel:hover:not(:disabled) {
+  background: #f8f5fb;
+}
+
+.lightbox__move-cancel:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.lightbox__move-targets {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.lightbox__move-target {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 8px 15px;
+  border-radius: var(--radius-pill);
+  border: 1.5px solid transparent;
+  font-family: 'Comfortaa', 'Nunito', sans-serif;
+  font-size: 0.83rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: transform 0.28s var(--ease-spring), box-shadow 0.22s ease, background 0.2s ease,
+    border-color 0.2s ease, opacity 0.2s ease;
+}
+
+.lightbox__move-target svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.lightbox__move-target--goroh {
+  background: #fff0f6;
+  border-color: var(--pink-200);
+  color: var(--pink-500);
+}
+
+.lightbox__move-target--goroh:hover:not(:disabled) {
+  background: linear-gradient(120deg, #ff96c4, #f66fa9);
+  border-color: transparent;
+  color: #ffffff;
+  transform: translateY(-1px) scale(1.03);
+  box-shadow: 0 8px 18px rgba(246, 111, 169, 0.28);
+}
+
+.lightbox__move-target--apelsin {
+  background: #eef8ff;
+  border-color: var(--blue-200);
+  color: var(--blue-500);
+}
+
+.lightbox__move-target--apelsin:hover:not(:disabled) {
+  background: linear-gradient(120deg, #7bc8ff, #4caef5);
+  border-color: transparent;
+  color: #ffffff;
+  transform: translateY(-1px) scale(1.03);
+  box-shadow: 0 8px 18px rgba(87, 181, 248, 0.28);
+}
+
+.lightbox__move-target--both {
+  background: linear-gradient(135deg, #fff0f7 0%, #eef8ff 100%);
+  border-color: rgba(190, 146, 224, 0.42);
+  color: #7d4fb2;
+}
+
+.lightbox__move-target--both:hover:not(:disabled) {
+  background: linear-gradient(120deg, #ff8ec0 0%, #72c4ff 100%);
+  border-color: transparent;
+  color: #ffffff;
+  transform: translateY(-1px) scale(1.03);
+  box-shadow: 0 8px 18px rgba(173, 126, 220, 0.28);
+}
+
+.lightbox__move-target:active:not(:disabled) {
+  transform: scale(0.96);
+}
+
+.lightbox__move-target:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.lightbox__move-error {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #b43257;
 }
 
 .lightbox__delete-confirm {
