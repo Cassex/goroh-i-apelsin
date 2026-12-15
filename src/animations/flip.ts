@@ -262,6 +262,110 @@ export function animateFactSwap(element: HTMLElement | null): void {
 }
 
 /**
+ * Особая праздничная анимация выпадения редкой «Особенности» Гороха или Апельсина:
+ * упругий импульс карточки, перламутровый блик и мягкий влёт текста.
+ */
+export function animateSpecialFactReveal(
+  panelEl: HTMLElement | null,
+  bodyEl: HTMLElement | null
+): void {
+  if (prefersReducedMotion()) return;
+
+  if (panelEl) {
+    panelEl.classList.remove('is-special-shimmer');
+    void panelEl.offsetWidth;
+    panelEl.classList.add('is-special-shimmer');
+
+    panelEl.animate(
+      [
+        { transform: 'scale(0.972)' },
+        { transform: 'scale(1.018)', offset: 0.48 },
+        { transform: 'scale(1)' },
+      ],
+      {
+        duration: 560,
+        easing: SPRING_BOUNCE,
+      }
+    );
+  }
+
+  if (bodyEl) {
+    bodyEl.animate(
+      [
+        { opacity: 0, transform: 'translateY(14px) scale(0.96)' },
+        { opacity: 1, transform: 'translateY(0) scale(1)' },
+      ],
+      {
+        duration: 460,
+        easing: SPRING_BOUNCE,
+      }
+    );
+  }
+}
+
+/**
+ * Усиленная золотисто-розовая россыпь искорок и звёздочек для редкой «Особенности котика».
+ */
+export function spawnSpecialSparkles(anchorEl: HTMLElement | null): void {
+  if (!anchorEl || prefersReducedMotion()) return;
+  const rect = anchorEl.getBoundingClientRect();
+  const originX = rect.left + rect.width / 2;
+  const originY = rect.top + rect.height / 2;
+  const colors = ['#ffb347', '#ff7fb8', '#ffd166', '#9cd4ff', '#f79ad3', '#ffe082'];
+
+  for (let i = 0; i < 15; i++) {
+    const particle = document.createElement('span');
+    const isStar = i % 3 === 0;
+    const size = isStar ? 12 + (i % 2) * 3 : 6 + (i % 3) * 2;
+    particle.style.position = 'fixed';
+    particle.style.left = `${originX}px`;
+    particle.style.top = `${originY}px`;
+    particle.style.width = `${size}px`;
+    particle.style.height = `${size}px`;
+    particle.style.pointerEvents = 'none';
+    particle.style.zIndex = '260';
+
+    if (isStar) {
+      particle.innerHTML =
+        '<svg viewBox="0 0 24 24" width="100%" height="100%" fill="currentColor"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>';
+      particle.style.color = colors[i % colors.length];
+    } else {
+      particle.style.borderRadius = '50%';
+      particle.style.background = colors[i % colors.length];
+    }
+
+    document.body.appendChild(particle);
+
+    const angle = (Math.PI * 2 * i) / 15 + (Math.random() * 0.35 - 0.175);
+    const distance = 36 + Math.random() * 44;
+    const dx = Math.cos(angle) * distance;
+    const dy = Math.sin(angle) * distance - 14;
+    const spin = isStar ? (i % 2 === 0 ? 110 : -110) : 0;
+
+    const anim = particle.animate(
+      [
+        { opacity: 1, transform: 'translate(-50%, -50%) scale(0.35) rotate(0deg)' },
+        {
+          opacity: 1,
+          transform: `translate(calc(-50% + ${dx * 0.55}px), calc(-50% + ${dy * 0.55}px)) scale(1.15) rotate(${spin * 0.5}deg)`,
+          offset: 0.45,
+        },
+        {
+          opacity: 0,
+          transform: `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px)) scale(0.6) rotate(${spin}deg)`,
+        },
+      ],
+      {
+        duration: 720,
+        easing: SMOOTH_OUT,
+        fill: 'forwards',
+      }
+    );
+    anim.onfinish = () => particle.remove();
+  }
+}
+
+/**
  * Россыпь пастельных искорок при клике на переключатели.
  */
 export function spawnSparkles(anchorEl: HTMLElement | null): void {

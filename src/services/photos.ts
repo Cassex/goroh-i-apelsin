@@ -58,10 +58,10 @@ function generatePhotoSlug(album: AlbumId): string {
 function pickFactIndexForAlbum(album: AlbumId): number {
   const preferredCategories: readonly FactCategoryId[] =
     album === 'goroh'
-      ? ['tufts', 'ginger']
+      ? ['tufts', 'ginger', 'sleep', 'quirks']
       : album === 'apelsin'
-        ? ['affection', 'ginger']
-        : ['affection', 'ginger', 'tufts'];
+        ? ['affection', 'ginger', 'body-language', 'myths']
+        : ['affection', 'ginger', 'tufts', 'sleep', 'body-language', 'superpowers', 'quirks', 'myths'];
 
   const matchingIndices = FACTS.reduce<number[]>((acc, fact, index) => {
     if (preferredCategories.includes(fact.category)) {

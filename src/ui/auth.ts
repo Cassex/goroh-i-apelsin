@@ -14,17 +14,22 @@ export interface AuthUIController {
   openModal(): void;
   closeModal(): void;
   showToast(message: string): void;
+  unlockFactEditor(): void;
 }
 
 interface AuthUIOptions {
+  initialFactEditorUnlocked?: boolean;
   onAddPhotoClick?: () => void;
+  onAddFactClick?: () => void;
 }
 
 export function initAuthUI(options: AuthUIOptions = {}): AuthUIController {
   const openBtn = requireElement<HTMLButtonElement>('authOpenBtn');
   const editorControls = requireElement<HTMLDivElement>('authEditorControls');
   const logoutBtn = requireElement<HTMLButtonElement>('authLogoutBtn');
+  const editorBannerStack = requireElement<HTMLDivElement>('editorBannerStack');
   const addPhotoBtn = requireElement<HTMLButtonElement>('editorAddPhotoBtn');
+  const petFactsBtn = requireElement<HTMLButtonElement>('editorPetFactsBtn');
 
   const modal = requireElement<HTMLDivElement>('authModal');
   const backdrop = requireElement<HTMLDivElement>('authModalBackdrop');
@@ -40,6 +45,8 @@ export function initAuthUI(options: AuthUIOptions = {}): AuthUIController {
 
   let isModalOpen = false;
   let toastTimer: number | null = null;
+  let isFactEditorUnlocked = Boolean(options.initialFactEditorUnlocked);
+  let lastAuthState: AuthState = authService.getState();
 
   function showToast(message: string): void {
     toastEl.textContent = message;
@@ -53,16 +60,28 @@ export function initAuthUI(options: AuthUIOptions = {}): AuthUIController {
     }, 3200);
   }
 
+  function syncEditorAddControl(isEditor: boolean): void {
+    editorBannerStack.hidden = !isEditor;
+    petFactsBtn.hidden = !isEditor || !isFactEditorUnlocked;
+  }
+
   function applyAuthState(state: AuthState): void {
+    lastAuthState = state;
     const isEditor = state.role === 'editor';
     document.body.classList.toggle('is-editor-mode', isEditor);
 
     openBtn.hidden = isEditor;
     editorControls.hidden = !isEditor;
-    addPhotoBtn.hidden = !isEditor;
+    syncEditorAddControl(isEditor);
 
     modeNote.textContent =
       'Проверка кода выполняется защищённо на сервере Supabase с выдачей JWT-сессии.';
+  }
+
+  function unlockFactEditor(): void {
+    if (isFactEditorUnlocked) return;
+    isFactEditorUnlocked = true;
+    syncEditorAddControl(lastAuthState.role === 'editor');
   }
 
   function openModal(): void {
@@ -90,9 +109,12 @@ export function initAuthUI(options: AuthUIOptions = {}): AuthUIController {
     window.setTimeout(() => {
       if (!isModalOpen) {
         modal.hidden = true;
-        const lightbox = document.getElementById('lightbox');
-        const uploadModal = document.getElementById('uploadModal');
-        if ((!lightbox || lightbox.hidden) && (!uploadModal || uploadModal.hidden)) {
+        const modalIds = ['lightbox', 'uploadModal', 'petFactModal'];
+        const anyOpen = modalIds.some((id) => {
+          const el = document.getElementById(id);
+          return Boolean(el && !el.hidden);
+        });
+        if (!anyOpen) {
           document.body.classList.remove('is-modal-open');
         }
       }
@@ -145,11 +167,11 @@ export function initAuthUI(options: AuthUIOptions = {}): AuthUIController {
   });
 
   addPhotoBtn.addEventListener('click', () => {
-    if (options.onAddPhotoClick) {
-      options.onAddPhotoClick();
-    } else {
-      showToast('Все фото уже в Supabase — форма добавления будет следующим шагом ✦');
-    }
+    options.onAddPhotoClick?.();
+  });
+
+  petFactsBtn.addEventListener('click', () => {
+    options.onAddFactClick?.();
   });
 
   document.addEventListener('keydown', (event) => {
@@ -161,5 +183,5 @@ export function initAuthUI(options: AuthUIOptions = {}): AuthUIController {
 
   authService.subscribe(applyAuthState);
 
-  return { openModal, closeModal, showToast };
+  return { openModal, closeModal, showToast, unlockFactEditor };
 }

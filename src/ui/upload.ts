@@ -18,7 +18,7 @@ function requireElement<T extends HTMLElement>(id: string): T {
 }
 
 function syncBodyModalState(): void {
-  const modalIds = ['lightbox', 'authModal', 'uploadModal'];
+  const modalIds = ['lightbox', 'authModal', 'uploadModal', 'petFactModal'];
   const anyOpen = modalIds.some((id) => {
     const el = document.getElementById(id);
     return Boolean(el && !el.hidden);

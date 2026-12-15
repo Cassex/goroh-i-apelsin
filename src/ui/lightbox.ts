@@ -1,16 +1,34 @@
 import { ALBUMS } from '../data/albums';
-import { FACTS, FACT_CATEGORIES } from '../data/facts';
+import { FACTS_BY_CATEGORY, FACT_CATEGORIES, FACT_CATEGORY_LIST } from '../data/facts';
 import { authService } from '../services/auth';
+import {
+  getDisplayFactKey,
+  getTopicFactPosition,
+  type FactDeckController,
+} from '../services/factDeck';
+import { getPetTraitBadgeLabel } from '../services/petFacts';
 import { deletePhoto, movePhotoToAlbum } from '../services/photos';
 import {
   animateFactSwap,
   animateSlideSwap,
+  animateSpecialFactReveal,
   morphImageClose,
   morphImageOpen,
   spawnSparkles,
+  spawnSpecialSparkles,
 } from '../animations/flip';
-import { CATEGORY_ICONS } from './icons';
-import type { AlbumId, FactTopicFilter, PhotoItem } from '../types/album';
+import {
+  CATEGORY_ICONS,
+  HEART_FILLED_ICON,
+  HEART_OUTLINE_ICON,
+  SPECIAL_PET_ICON,
+} from './icons';
+import type {
+  AlbumId,
+  DisplayFact,
+  FactTopicSelection,
+  PhotoItem,
+} from '../types/album';
 
 export interface LightboxController {
   open(photos: PhotoItem[], index: number, cardEl: HTMLButtonElement): void;
@@ -18,9 +36,11 @@ export interface LightboxController {
 }
 
 interface LightboxOptions {
+  factDeck: FactDeckController;
   findCardByPhotoId: (photoId: string) => HTMLButtonElement | null;
   onPhotoDeleted?: (photo: PhotoItem) => void;
   onPhotoMoved?: (photo: PhotoItem, fromAlbum: AlbumId) => void;
+  onFirstPetFactDiscovered?: () => void;
 }
 
 function requireElement<T extends HTMLElement>(id: string): T {
@@ -31,11 +51,9 @@ function requireElement<T extends HTMLElement>(id: string): T {
   return el as T;
 }
 
-function isTopicFilter(value: string | undefined): value is FactTopicFilter {
-  return value === 'all' || value === 'ginger' || value === 'tufts' || value === 'affection';
-}
-
 export function initLightbox(options: LightboxOptions): LightboxController {
+  const { factDeck } = options;
+
   const lightbox = requireElement<HTMLDivElement>('lightbox');
   const backdrop = requireElement<HTMLDivElement>('lightboxBackdrop');
   const card = requireElement<HTMLElement>('lightboxCard');
@@ -60,14 +78,22 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   const title = requireElement<HTMLHeadingElement>('lightboxTitle');
   const caption = requireElement<HTMLParagraphElement>('lightboxCaption');
 
+  const factPanel = requireElement<HTMLElement>('factPanel');
   const factBadge = requireElement<HTMLDivElement>('factCategoryBadge');
   const factIcon = requireElement<HTMLSpanElement>('factCategoryIcon');
   const factCategoryLabel = requireElement<HTMLSpanElement>('factCategoryLabel');
-  const factTopics = requireElement<HTMLDivElement>('factTopics');
+  const factModeRandomBtn = requireElement<HTMLButtonElement>('factModeRandomBtn');
+  const factTopicDropdown = requireElement<HTMLDivElement>('factTopicDropdown');
+  const factModeTopicBtn = requireElement<HTMLButtonElement>('factModeTopicBtn');
+  const factTopicBtnLabel = requireElement<HTMLSpanElement>('factTopicBtnLabel');
+  const factTopicMenu = requireElement<HTMLDivElement>('factTopicMenu');
+  const factFavBtn = requireElement<HTMLButtonElement>('factFavBtn');
   const factBody = requireElement<HTMLDivElement>('factBody');
   const factTitle = requireElement<HTMLHeadingElement>('factTitle');
   const factText = requireElement<HTMLParagraphElement>('factText');
+  const factEmptyFavs = requireElement<HTMLDivElement>('factEmptyFavs');
   const factIndexEl = requireElement<HTMLSpanElement>('factIndex');
+  const factPrevBtn = requireElement<HTMLButtonElement>('factPrevBtn');
   const factNextBtn = requireElement<HTMLButtonElement>('factNextBtn');
 
   let isOpen = false;
@@ -76,11 +102,13 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   let isConfirmingDelete = false;
   let isMoving = false;
   let isMovePanelOpen = false;
+  let isTopicMenuOpen = false;
   let photos: PhotoItem[] = [];
   let currentPhotoIndex = 0;
   let activeCardEl: HTMLButtonElement | null = null;
-  let activeFactTopic: FactTopicFilter = 'all';
-  let currentFactIndex = 0;
+  let activeFactSelection: FactTopicSelection = 'random';
+  let currentDisplayFact: DisplayFact | null = null;
+
   let touchStartX: number | null = null;
   let touchStartY: number | null = null;
   let touchStartTime = 0;
@@ -91,6 +119,10 @@ export function initLightbox(options: LightboxOptions): LightboxController {
 
   function isBusy(): boolean {
     return isDeleting || isMoving;
+  }
+
+  function getActiveAlbum(): AlbumId {
+    return photos[currentPhotoIndex]?.album ?? 'both';
   }
 
   function syncEditorActionsVisibility(): void {
@@ -162,63 +194,274 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     });
   }
 
-  function getFilteredFactIndices(topic: FactTopicFilter): number[] {
-    if (topic === 'all') {
-      return FACTS.map((_, idx) => idx);
+  function setTopicMenuOpen(openState: boolean): void {
+    isTopicMenuOpen = openState;
+    factTopicMenu.hidden = !openState;
+    factModeTopicBtn.setAttribute('aria-expanded', openState ? 'true' : 'false');
+    factTopicDropdown.classList.toggle('is-open', openState);
+    if (openState) {
+      renderTopicMenu();
     }
-    return FACTS.reduce<number[]>((acc, fact, idx) => {
-      if (fact.category === topic) acc.push(idx);
-      return acc;
-    }, []);
   }
 
-  function syncTopicPills(): void {
-    factTopics.querySelectorAll<HTMLButtonElement>('.topic-pill').forEach((pill) => {
-      pill.classList.toggle('is-active', pill.dataset.topic === activeFactTopic);
+  function syncModeButtons(): void {
+    const isRandom = activeFactSelection === 'random';
+    factModeRandomBtn.classList.toggle('is-active', isRandom);
+    factModeRandomBtn.setAttribute('aria-pressed', isRandom ? 'true' : 'false');
+
+    factModeTopicBtn.classList.toggle('is-active', !isRandom);
+    if (activeFactSelection === 'random') {
+      factTopicBtnLabel.textContent = 'Тематические';
+    } else if (activeFactSelection === 'favorites') {
+      factTopicBtnLabel.textContent = 'Любимые ♡';
+    } else {
+      factTopicBtnLabel.textContent = FACT_CATEGORIES[activeFactSelection].shortLabel;
+    }
+  }
+
+  function renderTopicMenu(): void {
+    factTopicMenu.innerHTML = '';
+    const fragment = document.createDocumentFragment();
+
+    FACT_CATEGORY_LIST.forEach((meta) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'fact-dropdown__item';
+      btn.setAttribute('role', 'menuitemradio');
+      const isSelected = activeFactSelection === meta.id;
+      btn.classList.toggle('is-selected', isSelected);
+      btn.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+
+      const count = FACTS_BY_CATEGORY[meta.id].length;
+      btn.innerHTML = `
+        <span class="fact-dropdown__icon" data-accent="${meta.accent}" aria-hidden="true">${CATEGORY_ICONS[meta.id]}</span>
+        <span class="fact-dropdown__label">${meta.shortLabel}</span>
+        <span class="fact-dropdown__count">${count}</span>
+      `;
+      btn.addEventListener('click', () => {
+        selectFactMode(meta.id);
+        setTopicMenuOpen(false);
+      });
+      fragment.appendChild(btn);
     });
+
+    const divider = document.createElement('div');
+    divider.className = 'fact-dropdown__divider';
+    divider.setAttribute('role', 'separator');
+    fragment.appendChild(divider);
+
+    const favCount = factDeck.getFavoritesCount();
+    const favBtn = document.createElement('button');
+    favBtn.type = 'button';
+    favBtn.className = 'fact-dropdown__item fact-dropdown__item--favorites';
+    favBtn.setAttribute('role', 'menuitemradio');
+    const isFavSelected = activeFactSelection === 'favorites';
+    favBtn.classList.toggle('is-selected', isFavSelected);
+    favBtn.setAttribute('aria-checked', isFavSelected ? 'true' : 'false');
+    favBtn.innerHTML = `
+      <span class="fact-dropdown__icon" data-accent="pink" aria-hidden="true">${HEART_FILLED_ICON}</span>
+      <span class="fact-dropdown__label">Любимые</span>
+      <span class="fact-dropdown__count">${favCount}</span>
+    `;
+    favBtn.addEventListener('click', () => {
+      selectFactMode('favorites');
+      setTopicMenuOpen(false);
+    });
+    fragment.appendChild(favBtn);
+
+    factTopicMenu.appendChild(fragment);
   }
 
-  function renderFact(factIdx: number, animate: boolean): void {
-    const safeIdx = ((factIdx % FACTS.length) + FACTS.length) % FACTS.length;
-    currentFactIndex = safeIdx;
-
-    const fact = FACTS[safeIdx];
-    const meta = FACT_CATEGORIES[fact.category];
-
-    factBadge.dataset.accent = meta.accent;
-    factIcon.innerHTML = CATEGORY_ICONS[fact.category];
-    factCategoryLabel.textContent = meta.label;
-    factTitle.textContent = fact.title;
-    factText.textContent = fact.text;
-
-    const filtered = getFilteredFactIndices(activeFactTopic);
-    const pos = filtered.indexOf(safeIdx);
-    const displayNum = pos >= 0 ? pos + 1 : 1;
-    factIndexEl.textContent = `Факт ${displayNum} из ${filtered.length}`;
-
-    if (animate) {
-      animateFactSwap(factBody);
+  function syncFavoriteButton(): void {
+    if (!currentDisplayFact) {
+      factFavBtn.hidden = true;
+      return;
     }
+
+    factFavBtn.hidden = false;
+    const favorited = factDeck.isFavorite(currentDisplayFact);
+    factFavBtn.classList.toggle('is-favorited', favorited);
+    factFavBtn.setAttribute('aria-pressed', favorited ? 'true' : 'false');
+    factFavBtn.setAttribute(
+      'aria-label',
+      favorited ? 'Убрать факт из любимых' : 'Добавить факт в любимые'
+    );
+    factFavBtn.title = favorited ? 'Убрать из любимых' : 'Сохранить в любимые';
+    factFavBtn.innerHTML = favorited ? HEART_FILLED_ICON : HEART_OUTLINE_ICON;
+  }
+
+  function syncFactNavButtons(): void {
+    factPrevBtn.disabled = !factDeck.canGoBack();
+    if (activeFactSelection === 'favorites') {
+      factNextBtn.disabled = factDeck.getFavoritesCount() <= 1;
+    } else {
+      factNextBtn.disabled = false;
+    }
+  }
+
+  function renderDisplayFact(
+    item: DisplayFact | null,
+    animate: boolean,
+    isSpecialTrigger = false
+  ): void {
+    currentDisplayFact = item;
+
+    if (!item) {
+      factPanel.classList.remove('is-special', 'is-special-shimmer');
+      factBadge.dataset.accent = 'pink';
+      factIcon.innerHTML = HEART_FILLED_ICON;
+      factCategoryLabel.textContent = 'Любимые факты';
+      factTitle.hidden = true;
+      factText.hidden = true;
+      factEmptyFavs.hidden = false;
+      factIndexEl.hidden = true;
+      factIndexEl.textContent = '';
+      syncFavoriteButton();
+      syncFactNavButtons();
+      if (animate) {
+        animateFactSwap(factBody);
+      }
+      return;
+    }
+
+    factTitle.hidden = false;
+    factText.hidden = false;
+    factEmptyFavs.hidden = true;
+
+    if (item.kind === 'pet') {
+      factPanel.classList.add('is-special');
+      factBadge.dataset.accent = 'special';
+      factIcon.innerHTML = SPECIAL_PET_ICON;
+      factCategoryLabel.textContent = getPetTraitBadgeLabel(item.fact.petScope);
+      factTitle.textContent = item.fact.title;
+      factText.textContent = item.fact.text;
+      // При отображении особенности котика счётчик скрывается
+      factIndexEl.hidden = true;
+      factIndexEl.textContent = '';
+
+      if (animate) {
+        if (isSpecialTrigger) {
+          animateSpecialFactReveal(factPanel, factBody);
+        } else {
+          animateFactSwap(factBody);
+        }
+      }
+    } else {
+      const meta = FACT_CATEGORIES[item.fact.category];
+      const pos = getTopicFactPosition(item.fact);
+
+      factPanel.classList.remove('is-special', 'is-special-shimmer');
+      factBadge.dataset.accent = meta.accent;
+      factIcon.innerHTML = CATEGORY_ICONS[item.fact.category];
+      factCategoryLabel.textContent = meta.label;
+      factTitle.textContent = item.fact.title;
+      factText.textContent = item.fact.text;
+      factIndexEl.hidden = false;
+      factIndexEl.textContent = `Факт ${pos.index} из ${pos.total} на тему «${pos.topicLabel}»`;
+
+      if (animate) {
+        animateFactSwap(factBody);
+      }
+    }
+
+    syncFavoriteButton();
+    syncFactNavButtons();
+  }
+
+  function doesFactMatchSelection(
+    item: DisplayFact | null,
+    selection: FactTopicSelection
+  ): boolean {
+    if (!item) return false;
+    if (selection === 'random') return true;
+    if (selection === 'favorites') return factDeck.isFavorite(item);
+    return item.kind === 'general' && item.fact.category === selection;
   }
 
   function showNextFact(): void {
-    const filtered = getFilteredFactIndices(activeFactTopic);
-    const currentPos = filtered.indexOf(currentFactIndex);
-    const nextPos = currentPos >= 0 ? (currentPos + 1) % filtered.length : 0;
-    renderFact(filtered[nextPos], true);
-    spawnSparkles(factNextBtn);
+    const currentKey = currentDisplayFact ? getDisplayFactKey(currentDisplayFact) : null;
+    const { item, newlyUnlockedPetEditor } = factDeck.pickNextFact(
+      activeFactSelection,
+      getActiveAlbum(),
+      currentKey
+    );
+
+    if (!item) {
+      renderDisplayFact(null, true);
+      return;
+    }
+
+    factDeck.pushHistory(item, activeFactSelection);
+    const isSpecial = item.kind === 'pet';
+    renderDisplayFact(item, true, isSpecial);
+
+    if (isSpecial) {
+      spawnSpecialSparkles(factNextBtn);
+      if (newlyUnlockedPetEditor) {
+        options.onFirstPetFactDiscovered?.();
+      }
+    } else {
+      spawnSparkles(factNextBtn);
+    }
   }
 
-  function selectFactTopic(topic: FactTopicFilter): void {
-    if (topic === activeFactTopic) return;
-    activeFactTopic = topic;
-    syncTopicPills();
+  function showPreviousFact(): void {
+    const previous = factDeck.goBack();
+    if (!previous) return;
+    activeFactSelection = previous.selection;
+    syncModeButtons();
+    if (isTopicMenuOpen) {
+      renderTopicMenu();
+    }
+    renderDisplayFact(previous.item, true, false);
+  }
 
-    const filtered = getFilteredFactIndices(topic);
-    if (!filtered.includes(currentFactIndex)) {
-      renderFact(filtered[0], true);
+  function selectFactMode(selection: FactTopicSelection): void {
+    const changed = selection !== activeFactSelection;
+    activeFactSelection = selection;
+    syncModeButtons();
+
+    if (!changed && doesFactMatchSelection(currentDisplayFact, selection)) return;
+
+    const currentKey = currentDisplayFact ? getDisplayFactKey(currentDisplayFact) : null;
+    const nextItem = factDeck.pickFirstForSelection(selection, getActiveAlbum(), currentKey);
+
+    if (nextItem) {
+      factDeck.pushHistory(nextItem, selection);
+      renderDisplayFact(nextItem, true, false);
     } else {
-      renderFact(currentFactIndex, false);
+      renderDisplayFact(null, true, false);
+    }
+  }
+
+  function handleToggleFavorite(): void {
+    if (!currentDisplayFact) return;
+    const isNowFav = factDeck.toggleFavorite(currentDisplayFact);
+    syncFavoriteButton();
+
+    factFavBtn.classList.remove('is-popping');
+    void factFavBtn.offsetWidth;
+    factFavBtn.classList.add('is-popping');
+
+    if (isNowFav) {
+      spawnSparkles(factFavBtn);
+    }
+
+    if (isTopicMenuOpen) {
+      renderTopicMenu();
+    }
+
+    if (!isNowFav && activeFactSelection === 'favorites') {
+      const remaining = factDeck.getFavoriteItems();
+      if (remaining.length === 0) {
+        renderDisplayFact(null, true, false);
+      } else {
+        const nextItem = remaining[0];
+        factDeck.pushHistory(nextItem, activeFactSelection);
+        renderDisplayFact(nextItem, true, false);
+      }
+    } else {
+      syncFactNavButtons();
     }
   }
 
@@ -237,6 +480,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   function openDeleteConfirm(): void {
     if (isAnimating || isBusy() || !authService.isEditor()) return;
     resetMovePanel();
+    setTopicMenuOpen(false);
     isConfirmingDelete = true;
     deleteConfirm.hidden = false;
     deleteError.hidden = true;
@@ -298,6 +542,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     if (!photo) return;
 
     resetDeleteConfirm();
+    setTopicMenuOpen(false);
     renderMoveTargets(photo.album);
     isMovePanelOpen = true;
     movePanel.hidden = false;
@@ -316,6 +561,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     resetTouchState();
     resetDeleteConfirm();
     resetMovePanel();
+    setTopicMenuOpen(false);
 
     if (activeCardEl) {
       activeCardEl.classList.remove('is-flip-hidden');
@@ -331,7 +577,14 @@ export function initLightbox(options: LightboxOptions): LightboxController {
 
     const finalize = (): void => {
       lightbox.hidden = true;
-      document.body.classList.remove('is-modal-open');
+      const modalIds = ['authModal', 'uploadModal', 'petFactModal'];
+      const anyOpen = modalIds.some((id) => {
+        const el = document.getElementById(id);
+        return Boolean(el && !el.hidden);
+      });
+      if (!anyOpen) {
+        document.body.classList.remove('is-modal-open');
+      }
       if (restoreFocusEl && restoreFocusEl.isConnected) {
         restoreFocusEl.focus({ preventScroll: true });
       }
@@ -462,6 +715,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     resetTouchState();
     resetDeleteConfirm();
     resetMovePanel();
+    setTopicMenuOpen(false);
 
     img.src = photo.src;
     img.alt = `${photo.pet} — ${photo.title}`;
@@ -473,9 +727,12 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     caption.textContent = photo.caption;
     caption.hidden = !photo.caption;
 
-    activeFactTopic = 'all';
-    syncTopicPills();
-    renderFact(photo.factIndex, animateSwap);
+    activeFactSelection = 'random';
+    syncModeButtons();
+
+    const initialFact = factDeck.getInitialFactForPhoto(photo);
+    factDeck.resetHistory(initialFact, activeFactSelection);
+    renderDisplayFact(initialFact, animateSwap, false);
     preloadAdjacentPhotos(photoIndex);
 
     if (animateSwap) {
@@ -532,6 +789,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     resetTouchState();
     resetDeleteConfirm();
     resetMovePanel();
+    setTopicMenuOpen(false);
 
     const currentPhoto = photos[currentPhotoIndex];
     const destCard = currentPhoto
@@ -550,7 +808,14 @@ export function initLightbox(options: LightboxOptions): LightboxController {
 
     morphImageClose(img, destImg, () => {
       lightbox.hidden = true;
-      document.body.classList.remove('is-modal-open');
+      const modalIds = ['authModal', 'uploadModal', 'petFactModal'];
+      const anyOpen = modalIds.some((id) => {
+        const el = document.getElementById(id);
+        return Boolean(el && !el.hidden);
+      });
+      if (!anyOpen) {
+        document.body.classList.remove('is-modal-open');
+      }
       if (destCard) {
         destCard.classList.remove('is-flip-hidden');
         destCard.focus({ preventScroll: true });
@@ -584,6 +849,9 @@ export function initLightbox(options: LightboxOptions): LightboxController {
 
   lightbox.addEventListener('click', (event) => {
     const target = event.target as HTMLElement | null;
+    if (isTopicMenuOpen && !target?.closest('#factTopicDropdown')) {
+      setTopicMenuOpen(false);
+    }
     if (target === lightbox || target?.classList.contains('lightbox__scroll')) {
       close();
     }
@@ -592,6 +860,19 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   prevBtn.addEventListener('click', () => stepPhoto(-1));
   nextBtn.addEventListener('click', () => stepPhoto(1));
   factNextBtn.addEventListener('click', showNextFact);
+  factPrevBtn.addEventListener('click', showPreviousFact);
+  factFavBtn.addEventListener('click', handleToggleFavorite);
+
+  factModeRandomBtn.addEventListener('click', () => {
+    setTopicMenuOpen(false);
+    selectFactMode('random');
+  });
+
+  factModeTopicBtn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    setTopicMenuOpen(!isTopicMenuOpen);
+  });
+
   moveBtn.addEventListener('click', openMovePanel);
   moveCancelBtn.addEventListener('click', () => {
     if (isBusy()) return;
@@ -617,19 +898,14 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     }
   });
 
-  factTopics.addEventListener('click', (event) => {
-    const target = event.target as HTMLElement | null;
-    const btn = target?.closest<HTMLButtonElement>('.topic-pill');
-    if (btn && isTopicFilter(btn.dataset.topic)) {
-      selectFactTopic(btn.dataset.topic);
-    }
-  });
-
   document.addEventListener('keydown', (event) => {
     if (!isOpen || isBusy()) return;
     if (event.key === 'Escape') {
       event.preventDefault();
-      if (isMovePanelOpen) {
+      if (isTopicMenuOpen) {
+        setTopicMenuOpen(false);
+        factModeTopicBtn.focus({ preventScroll: true });
+      } else if (isMovePanelOpen) {
         resetMovePanel();
         moveBtn.focus({ preventScroll: true });
       } else if (isConfirmingDelete) {

@@ -10,15 +10,13 @@
 
 ## Команды
 
-> В Windows PowerShell при отключённом выполнении `.ps1` используйте `npm.cmd` вместо `npm`.
-
 ```bash
-npm.cmd install       # установить зависимости
-npm.cmd run dev       # локальный dev-сервер (http://localhost:5173)
-npm.cmd run dev:lan   # доступ по домашней Wi-Fi сети с телефона
-npm.cmd run typecheck # проверка типов TypeScript
-npm.cmd run build     # проверка типов + production-сборка в dist/
-npm.cmd run preview   # предпросмотр собранного сайта
+npm install       # установить зависимости
+npm run dev       # локальный dev-сервер (http://localhost:5173)
+npm run dev:lan   # доступ по домашней Wi-Fi сети с телефона
+npm run typecheck # проверка типов TypeScript
+npm run build     # проверка типов + production-сборка в dist/
+npm run preview   # предпросмотр собранного сайта
 ```
 
 Подробная документация, архитектура и план развития проекта находятся в [`AGENTS.md`](AGENTS.md).

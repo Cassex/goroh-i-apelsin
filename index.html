@@ -125,12 +125,23 @@
       </div>
       <div class="album-banner__actions">
         <div class="album-banner__counter" id="albumCounter"></div>
-        <button type="button" class="editor-add-btn" id="editorAddPhotoBtn" hidden>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
-            <path d="M12 5v14M5 12h14" />
-          </svg>
-          <span>Добавить фото</span>
-        </button>
+
+        <div class="editor-banner-stack" id="editorBannerStack" hidden>
+          <button type="button" class="editor-add-btn" id="editorAddPhotoBtn">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            <span>Добавить фото</span>
+          </button>
+
+          <!-- Появляется ниже «Добавить фото» после первого выпадения особенности котика -->
+          <button type="button" class="editor-features-btn" id="editorPetFactsBtn" hidden>
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 2.5L14.2 9.3L21 11.5L14.2 13.7L12 20.5L9.8 13.7L3 11.5L9.8 9.3L12 2.5Z" />
+            </svg>
+            <span>Особенности</span>
+          </button>
+        </div>
       </div>
     </section>
 
@@ -284,27 +295,87 @@
               <span id="factCategoryLabel"></span>
             </div>
 
-            <div class="fact-panel__topics" id="factTopics" role="group" aria-label="Темы фактов">
-              <button type="button" class="topic-pill is-active" data-topic="all">Все</button>
-              <button type="button" class="topic-pill" data-topic="ginger">Рыжие</button>
-              <button type="button" class="topic-pill" data-topic="tufts">Кисточки</button>
-              <button type="button" class="topic-pill" data-topic="affection">Привязанность</button>
+            <div class="fact-panel__header-right">
+              <div class="fact-mode-switch" role="group" aria-label="Режим подбора фактов">
+                <button
+                  type="button"
+                  class="fact-mode-btn is-active"
+                  id="factModeRandomBtn"
+                  aria-pressed="true"
+                >
+                  Случайные
+                </button>
+
+                <div class="fact-topic-dropdown" id="factTopicDropdown">
+                  <button
+                    type="button"
+                    class="fact-mode-btn fact-mode-btn--topic"
+                    id="factModeTopicBtn"
+                    aria-haspopup="menu"
+                    aria-expanded="false"
+                    aria-controls="factTopicMenu"
+                  >
+                    <span id="factTopicBtnLabel">Тематические</span>
+                    <svg class="fact-mode-btn__chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M6 9l6 6 6-6" />
+                    </svg>
+                  </button>
+
+                  <div
+                    class="fact-dropdown"
+                    id="factTopicMenu"
+                    role="menu"
+                    aria-label="Выбор темы фактов"
+                    hidden
+                  ></div>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                class="fact-fav-btn"
+                id="factFavBtn"
+                aria-label="Добавить факт в любимые"
+                aria-pressed="false"
+                title="Сохранить в любимые"
+              ></button>
             </div>
           </div>
 
           <div class="fact-panel__body" id="factBody">
             <h4 class="fact-panel__title" id="factTitle"></h4>
             <p class="fact-panel__text" id="factText"></p>
+            <div class="fact-empty-favs" id="factEmptyFavs" hidden>
+              <p class="fact-empty-favs__title">В «Любимых» пока пусто</p>
+              <p class="fact-empty-favs__hint">
+                Нажми на сердечко ♡ у понравившегося факта или редкой особенности котиков — и они появятся здесь.
+              </p>
+            </div>
           </div>
 
           <div class="fact-panel__footer">
-            <span class="fact-panel__index" id="factIndex">Факт 1 из 18</span>
-            <button type="button" class="fact-next-btn" id="factNextBtn">
-              <span>Ещё факт</span>
-              <svg class="fact-next-btn__sparkle" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
-                <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
-              </svg>
-            </button>
+            <span class="fact-panel__index" id="factIndex"></span>
+            <div class="fact-panel__controls">
+              <button
+                type="button"
+                class="fact-prev-btn"
+                id="factPrevBtn"
+                aria-label="Предыдущий факт"
+                title="Предыдущий факт"
+                disabled
+              >
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M19 12H5" />
+                  <path d="M11 6l-6 6 6 6" />
+                </svg>
+              </button>
+              <button type="button" class="fact-next-btn" id="factNextBtn">
+                <span>Ещё факт</span>
+                <svg class="fact-next-btn__sparkle" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z" />
+                </svg>
+              </button>
+            </div>
           </div>
         </section>
       </article>
@@ -500,6 +571,106 @@
           </button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- Модальное окно управления «Особенностями Гороха и Апельсина» -->
+  <div
+    class="pet-facts-modal"
+    id="petFactModal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="petFactModalTitle"
+    hidden
+  >
+    <div class="pet-facts-modal__backdrop" id="petFactModalBackdrop"></div>
+    <div class="pet-facts-modal__card" id="petFactModalCard">
+      <button
+        type="button"
+        class="pet-facts-modal__close"
+        id="petFactModalClose"
+        aria-label="Закрыть окно особенностей котиков"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+          <path d="M6 6L18 18M18 6L6 18" />
+        </svg>
+      </button>
+
+      <div class="pet-facts-modal__header">
+        <div class="pet-facts-modal__emblem" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M12 2.2l2.1 6.1 6.1 2.1-6.1 2.1L12 18.6l-2.1-6.1-6.1-2.1 6.1-2.1L12 2.2Z" />
+            <circle cx="18.6" cy="5.4" r="1.5" />
+          </svg>
+        </div>
+        <div>
+          <h2 class="pet-facts-modal__title" id="petFactModalTitle">Особенности Гороха и Апельсина</h2>
+          <p class="pet-facts-modal__subtitle">
+            Личные привычки и милые секреты ваших котиков — выпадают сюрпризом в блоке фактов
+          </p>
+        </div>
+      </div>
+
+      <form class="pet-facts-form" id="petFactForm" novalidate>
+        <div class="pet-facts-form__top">
+          <h3 class="pet-facts-form__heading" id="petFactFormHeading">Новая особенность</h3>
+          <button type="button" class="pet-facts-cancel-edit" id="petFactCancelEditBtn" hidden>
+            Отменить правку
+          </button>
+        </div>
+
+        <div class="pet-facts-field">
+          <span class="pet-facts-field__label">О ком особенность</span>
+          <div class="pet-facts-scope-pills" id="petFactScopePills" role="group" aria-label="Выбор котика"></div>
+        </div>
+
+        <div class="pet-facts-field">
+          <label class="pet-facts-field__label" for="petFactTitleInput">Заголовок</label>
+          <input
+            type="text"
+            class="pet-facts-input"
+            id="petFactTitleInput"
+            placeholder="Например: Спит лапками кверху на диване"
+            maxlength="100"
+            autocomplete="off"
+          />
+        </div>
+
+        <div class="pet-facts-field">
+          <label class="pet-facts-field__label" for="petFactTextInput">Описание</label>
+          <textarea
+            class="pet-facts-textarea"
+            id="petFactTextInput"
+            rows="3"
+            maxlength="420"
+            placeholder="Расскажи уютную подробность об этой привычке..."
+          ></textarea>
+        </div>
+
+        <p class="pet-facts-error" id="petFactFormError" role="alert" hidden></p>
+
+        <div class="pet-facts-form__actions">
+          <button type="submit" class="pet-facts-submit-btn" id="petFactSubmitBtn">
+            Сохранить особенность
+          </button>
+        </div>
+      </form>
+
+      <div class="pet-facts-list-section">
+        <div class="pet-facts-list-header">
+          <h3 class="pet-facts-list-title">
+            Сохранённые особенности <span class="pet-facts-list-count" id="petFactListCount">0</span>
+          </h3>
+          <div class="pet-facts-filter-pills" id="petFactFilterPills" role="group" aria-label="Фильтр по котику"></div>
+        </div>
+
+        <p class="pet-facts-fallback-note" id="petFactFallbackNote" hidden>
+          Сейчас показан стартовый набор — чтобы сохранять изменения в Supabase, примени SQL-миграцию
+          <code>supabase/migrations/20261215_create_pet_facts.sql</code>.
+        </p>
+
+        <div class="pet-facts-list" id="petFactList"></div>
+      </div>
     </div>
   </div>
 
