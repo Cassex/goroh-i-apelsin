@@ -1,9 +1,8 @@
 import { ALBUMS } from '../data/albums';
-import { FACTS_BY_CATEGORY, FACT_CATEGORIES, FACT_CATEGORY_LIST } from '../data/facts';
+import { FACT_CATEGORIES, FACT_CATEGORY_LIST } from '../data/facts';
 import { authService } from '../services/auth';
 import {
   getDisplayFactKey,
-  getTopicFactPosition,
   type FactDeckController,
 } from '../services/factDeck';
 import { getPetTraitBadgeLabel } from '../services/petFacts';
@@ -19,10 +18,12 @@ import {
 } from '../animations/flip';
 import {
   CATEGORY_ICONS,
+  CHECK_ICON,
   HEART_FILLED_ICON,
   HEART_OUTLINE_ICON,
   SPECIAL_PET_ICON,
 } from './icons';
+import { initPhotoZoom } from './photoZoom';
 import type {
   AlbumId,
   DisplayFact,
@@ -53,9 +54,11 @@ function requireElement<T extends HTMLElement>(id: string): T {
 
 export function initLightbox(options: LightboxOptions): LightboxController {
   const { factDeck } = options;
+  const photoZoom = initPhotoZoom();
 
   const lightbox = requireElement<HTMLDivElement>('lightbox');
   const backdrop = requireElement<HTMLDivElement>('lightboxBackdrop');
+  const lightboxScroll = lightbox.querySelector<HTMLDivElement>('.lightbox__scroll');
   const card = requireElement<HTMLElement>('lightboxCard');
   const mediaWrap = card.querySelector<HTMLDivElement>('.lightbox__media-wrap');
   const closeBtn = requireElement<HTMLButtonElement>('lightboxClose');
@@ -78,6 +81,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   const title = requireElement<HTMLHeadingElement>('lightboxTitle');
   const caption = requireElement<HTMLParagraphElement>('lightboxCaption');
 
+  const factRevealBtn = requireElement<HTMLButtonElement>('factRevealBtn');
   const factPanel = requireElement<HTMLElement>('factPanel');
   const factBadge = requireElement<HTMLDivElement>('factCategoryBadge');
   const factIcon = requireElement<HTMLSpanElement>('factCategoryIcon');
@@ -86,13 +90,14 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   const factTopicDropdown = requireElement<HTMLDivElement>('factTopicDropdown');
   const factModeTopicBtn = requireElement<HTMLButtonElement>('factModeTopicBtn');
   const factTopicBtnLabel = requireElement<HTMLSpanElement>('factTopicBtnLabel');
+  const factTopicLayer = requireElement<HTMLDivElement>('factTopicLayer');
+  const factTopicCatcher = requireElement<HTMLDivElement>('factTopicCatcher');
   const factTopicMenu = requireElement<HTMLDivElement>('factTopicMenu');
   const factFavBtn = requireElement<HTMLButtonElement>('factFavBtn');
   const factBody = requireElement<HTMLDivElement>('factBody');
   const factTitle = requireElement<HTMLHeadingElement>('factTitle');
   const factText = requireElement<HTMLParagraphElement>('factText');
   const factEmptyFavs = requireElement<HTMLDivElement>('factEmptyFavs');
-  const factIndexEl = requireElement<HTMLSpanElement>('factIndex');
   const factPrevBtn = requireElement<HTMLButtonElement>('factPrevBtn');
   const factNextBtn = requireElement<HTMLButtonElement>('factNextBtn');
 
@@ -102,7 +107,10 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   let isConfirmingDelete = false;
   let isMoving = false;
   let isMovePanelOpen = false;
+  let isFactPanelRevealed = false;
   let isTopicMenuOpen = false;
+  let topicMenuAnim: Animation | null = null;
+  let repositionRafId: number | null = null;
   let photos: PhotoItem[] = [];
   let currentPhotoIndex = 0;
   let activeCardEl: HTMLButtonElement | null = null;
@@ -115,6 +123,8 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   let lastDeltaX = 0;
   let swipeAxis: 'pending' | 'x' | 'y' | null = null;
   let snapBackAnim: Animation | null = null;
+  let suppressNextImgClick = false;
+  let suppressClickTimer: number | null = null;
   const preloadedUrls = new Set<string>();
 
   function isBusy(): boolean {
@@ -194,14 +204,220 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     });
   }
 
-  function setTopicMenuOpen(openState: boolean): void {
+  const MENU_SAFE_MARGIN = 14;
+
+  function prefersReducedMotion(): boolean {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
+  }
+
+  function positionTopicMenu(): { btnRect: DOMRect; menuRect: DOMRect } {
+    const btnRect = factModeTopicBtn.getBoundingClientRect();
+    const panelRect = factPanel.getBoundingClientRect();
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const maxViewportWidth = Math.max(180, vw - MENU_SAFE_MARGIN * 2);
+
+    // Ширина списка подстраивается под самую длинную строку (width: max-content) с клампингом по ширине экрана
+    factTopicMenu.style.width = 'max-content';
+    factTopicMenu.style.maxWidth = `${maxViewportWidth}px`;
+    factTopicMenu.style.left = '0px';
+    factTopicMenu.style.top = 'auto';
+    factTopicMenu.style.maxHeight = '';
+
+    const measuredWidth = Math.ceil(factTopicMenu.getBoundingClientRect().width);
+    const menuWidth = Math.min(Math.max(measuredWidth, btnRect.width), maxViewportWidth);
+
+    // Центр раскрытого списка совпадает с центром кнопки «Тематические» (с защитой от выхода за экран)
+    const btnCenterX = btnRect.left + btnRect.width / 2;
+    let menuLeft = btnCenterX - menuWidth / 2;
+    menuLeft = Math.max(
+      MENU_SAFE_MARGIN,
+      Math.min(menuLeft, vw - MENU_SAFE_MARGIN - menuWidth)
+    );
+
+    factTopicMenu.style.width = `${menuWidth}px`;
+    factTopicMenu.style.left = `${menuLeft}px`;
+
+    // +4px на верхнюю и нижнюю рамки 2px
+    const naturalHeight = factTopicMenu.scrollHeight + 4;
+    const viewportBottomLimit = vh - MENU_SAFE_MARGIN;
+
+    // Нижний край — у низа блока фактов (не ниже безопасного отступа от экрана), список растёт вверх поверх кнопки
+    let anchorBottomY = Math.min(panelRect.bottom, viewportBottomLimit);
+    if (btnRect.bottom > anchorBottomY && btnRect.bottom <= viewportBottomLimit) {
+      anchorBottomY = btnRect.bottom;
+    }
+
+    const availableAbove = anchorBottomY - MENU_SAFE_MARGIN;
+    if (availableAbove < naturalHeight && anchorBottomY < viewportBottomLimit) {
+      anchorBottomY = Math.min(viewportBottomLimit, MENU_SAFE_MARGIN + naturalHeight);
+    }
+
+    const maxHeight = Math.max(160, anchorBottomY - MENU_SAFE_MARGIN);
+    const cssBottom = Math.max(MENU_SAFE_MARGIN, vh - anchorBottomY);
+
+    factTopicMenu.style.bottom = `${cssBottom}px`;
+    factTopicMenu.style.maxHeight = `${maxHeight}px`;
+
+    const menuRect = factTopicMenu.getBoundingClientRect();
+    return { btnRect, menuRect };
+  }
+
+  function buildMorphStartTransform(btnRect: DOMRect, menuRect: DOMRect): string {
+    const safeW = Math.max(menuRect.width, 1);
+    const safeH = Math.max(menuRect.height, 1);
+    const sx = Math.max(0.55, Math.min(1, btnRect.width / safeW));
+    const sy = Math.max(0.24, Math.min(1, btnRect.height / safeH));
+    const scaledW = safeW * sx;
+    const scaledH = safeH * sy;
+    const dx = btnRect.left + btnRect.width / 2 - scaledW / 2 - menuRect.left;
+    const dy = btnRect.top + btnRect.height / 2 - scaledH / 2 - menuRect.top;
+    return `translate3d(${dx}px, ${dy}px, 0) scale(${sx}, ${sy})`;
+  }
+
+  function setFactPanelRevealed(revealed: boolean, animate = false): void {
+    isFactPanelRevealed = revealed;
+    factRevealBtn.hidden = revealed;
+    factRevealBtn.setAttribute('aria-expanded', revealed ? 'true' : 'false');
+    factPanel.hidden = !revealed;
+
+    if (!revealed) {
+      setTopicMenuOpen(false, true);
+      return;
+    }
+
+    const photo = photos[currentPhotoIndex];
+    if (photo) {
+      activeFactSelection = 'random';
+      syncModeButtons();
+      const initialFact = factDeck.getInitialFactForPhoto(photo);
+      factDeck.resetHistory(initialFact, activeFactSelection);
+      renderDisplayFact(initialFact, false, false);
+    }
+
+    if (animate && !prefersReducedMotion() && typeof factPanel.animate === 'function') {
+      factPanel.animate(
+        [
+          { opacity: 0, transform: 'translateY(10px) scale(0.97)' },
+          { opacity: 1, transform: 'translateY(0) scale(1)' },
+        ],
+        {
+          duration: 340,
+          easing: 'cubic-bezier(0.22, 1.16, 0.36, 1)',
+        }
+      );
+    }
+
+    if (animate && typeof factPanel.scrollIntoView === 'function') {
+      factPanel.scrollIntoView({
+        behavior: prefersReducedMotion() ? 'auto' : 'smooth',
+        block: 'nearest',
+      });
+    }
+  }
+
+  function scheduleTopicMenuReposition(): void {
+    if (!isTopicMenuOpen || repositionRafId !== null) return;
+    repositionRafId = requestAnimationFrame(() => {
+      repositionRafId = null;
+      if (!isTopicMenuOpen || factTopicLayer.hidden) return;
+      positionTopicMenu();
+    });
+  }
+
+  function setTopicMenuOpen(openState: boolean, immediate = false): void {
+    if (openState === isTopicMenuOpen && !topicMenuAnim) return;
+
+    if (topicMenuAnim) {
+      topicMenuAnim.cancel();
+      topicMenuAnim = null;
+    }
+    if (repositionRafId !== null) {
+      cancelAnimationFrame(repositionRafId);
+      repositionRafId = null;
+    }
+
     isTopicMenuOpen = openState;
-    factTopicMenu.hidden = !openState;
     factModeTopicBtn.setAttribute('aria-expanded', openState ? 'true' : 'false');
     factTopicDropdown.classList.toggle('is-open', openState);
+
     if (openState) {
       renderTopicMenu();
+      factTopicMenu.style.transform = '';
+      factTopicMenu.style.opacity = '';
+      factTopicMenu.style.transformOrigin = '0 0';
+      factTopicLayer.hidden = false;
+
+      const { btnRect, menuRect } = positionTopicMenu();
+
+      if (!immediate && !prefersReducedMotion() && typeof factTopicMenu.animate === 'function') {
+        const startTransform = buildMorphStartTransform(btnRect, menuRect);
+        const anim = factTopicMenu.animate(
+          [
+            { opacity: 0.2, transform: startTransform },
+            { opacity: 1, offset: 0.45 },
+            { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1, 1)' },
+          ],
+          {
+            duration: 290,
+            easing: 'cubic-bezier(0.22, 1.12, 0.36, 1)',
+          }
+        );
+        topicMenuAnim = anim;
+        anim.onfinish = () => {
+          if (topicMenuAnim === anim) {
+            topicMenuAnim = null;
+          }
+        };
+        anim.oncancel = () => {
+          if (topicMenuAnim === anim) {
+            topicMenuAnim = null;
+          }
+        };
+      }
+      return;
     }
+
+    if (factTopicLayer.hidden) return;
+
+    if (immediate || prefersReducedMotion() || typeof factTopicMenu.animate !== 'function') {
+      factTopicLayer.hidden = true;
+      return;
+    }
+
+    const btnRect = factModeTopicBtn.getBoundingClientRect();
+    const menuRect = factTopicMenu.getBoundingClientRect();
+    const endTransform = buildMorphStartTransform(btnRect, menuRect);
+    factTopicMenu.style.transformOrigin = '0 0';
+
+    const anim = factTopicMenu.animate(
+      [
+        { opacity: 1, transform: 'translate3d(0, 0, 0) scale(1, 1)' },
+        { opacity: 0, transform: endTransform },
+      ],
+      {
+        duration: 190,
+        easing: 'cubic-bezier(0.32, 0.08, 0.24, 1)',
+      }
+    );
+    topicMenuAnim = anim;
+    anim.onfinish = () => {
+      if (topicMenuAnim === anim) {
+        topicMenuAnim = null;
+        if (!isTopicMenuOpen) {
+          factTopicLayer.hidden = true;
+        }
+      }
+    };
+    anim.oncancel = () => {
+      if (topicMenuAnim === anim) {
+        topicMenuAnim = null;
+      }
+    };
   }
 
   function syncModeButtons(): void {
@@ -232,15 +448,15 @@ export function initLightbox(options: LightboxOptions): LightboxController {
       btn.classList.toggle('is-selected', isSelected);
       btn.setAttribute('aria-checked', isSelected ? 'true' : 'false');
 
-      const count = FACTS_BY_CATEGORY[meta.id].length;
       btn.innerHTML = `
         <span class="fact-dropdown__icon" data-accent="${meta.accent}" aria-hidden="true">${CATEGORY_ICONS[meta.id]}</span>
         <span class="fact-dropdown__label">${meta.shortLabel}</span>
-        <span class="fact-dropdown__count">${count}</span>
+        <span class="fact-dropdown__check" aria-hidden="true">${CHECK_ICON}</span>
       `;
       btn.addEventListener('click', () => {
         selectFactMode(meta.id);
         setTopicMenuOpen(false);
+        factModeTopicBtn.focus({ preventScroll: true });
       });
       fragment.appendChild(btn);
     });
@@ -250,7 +466,6 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     divider.setAttribute('role', 'separator');
     fragment.appendChild(divider);
 
-    const favCount = factDeck.getFavoritesCount();
     const favBtn = document.createElement('button');
     favBtn.type = 'button';
     favBtn.className = 'fact-dropdown__item fact-dropdown__item--favorites';
@@ -261,11 +476,12 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     favBtn.innerHTML = `
       <span class="fact-dropdown__icon" data-accent="pink" aria-hidden="true">${HEART_FILLED_ICON}</span>
       <span class="fact-dropdown__label">Любимые</span>
-      <span class="fact-dropdown__count">${favCount}</span>
+      <span class="fact-dropdown__check" aria-hidden="true">${CHECK_ICON}</span>
     `;
     favBtn.addEventListener('click', () => {
       selectFactMode('favorites');
       setTopicMenuOpen(false);
+      factModeTopicBtn.focus({ preventScroll: true });
     });
     fragment.appendChild(favBtn);
 
@@ -314,8 +530,6 @@ export function initLightbox(options: LightboxOptions): LightboxController {
       factTitle.hidden = true;
       factText.hidden = true;
       factEmptyFavs.hidden = false;
-      factIndexEl.hidden = true;
-      factIndexEl.textContent = '';
       syncFavoriteButton();
       syncFactNavButtons();
       if (animate) {
@@ -335,9 +549,6 @@ export function initLightbox(options: LightboxOptions): LightboxController {
       factCategoryLabel.textContent = getPetTraitBadgeLabel(item.fact.petScope);
       factTitle.textContent = item.fact.title;
       factText.textContent = item.fact.text;
-      // При отображении особенности котика счётчик скрывается
-      factIndexEl.hidden = true;
-      factIndexEl.textContent = '';
 
       if (animate) {
         if (isSpecialTrigger) {
@@ -348,7 +559,6 @@ export function initLightbox(options: LightboxOptions): LightboxController {
       }
     } else {
       const meta = FACT_CATEGORIES[item.fact.category];
-      const pos = getTopicFactPosition(item.fact);
 
       factPanel.classList.remove('is-special', 'is-special-shimmer');
       factBadge.dataset.accent = meta.accent;
@@ -356,8 +566,6 @@ export function initLightbox(options: LightboxOptions): LightboxController {
       factCategoryLabel.textContent = meta.label;
       factTitle.textContent = item.fact.title;
       factText.textContent = item.fact.text;
-      factIndexEl.hidden = false;
-      factIndexEl.textContent = `Факт ${pos.index} из ${pos.total} на тему «${pos.topicLabel}»`;
 
       if (animate) {
         animateFactSwap(factBody);
@@ -561,7 +769,8 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     resetTouchState();
     resetDeleteConfirm();
     resetMovePanel();
-    setTopicMenuOpen(false);
+    setTopicMenuOpen(false, true);
+    photoZoom.close(true);
 
     if (activeCardEl) {
       activeCardEl.classList.remove('is-flip-hidden');
@@ -715,7 +924,8 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     resetTouchState();
     resetDeleteConfirm();
     resetMovePanel();
-    setTopicMenuOpen(false);
+    setTopicMenuOpen(false, true);
+    photoZoom.close(true);
 
     img.src = photo.src;
     img.alt = `${photo.pet} — ${photo.title}`;
@@ -730,9 +940,13 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     activeFactSelection = 'random';
     syncModeButtons();
 
-    const initialFact = factDeck.getInitialFactForPhoto(photo);
-    factDeck.resetHistory(initialFact, activeFactSelection);
-    renderDisplayFact(initialFact, animateSwap, false);
+    if (isFactPanelRevealed) {
+      const initialFact = factDeck.getInitialFactForPhoto(photo);
+      factDeck.resetHistory(initialFact, activeFactSelection);
+      renderDisplayFact(initialFact, animateSwap, false);
+    } else {
+      currentDisplayFact = null;
+    }
     preloadAdjacentPhotos(photoIndex);
 
     if (animateSwap) {
@@ -749,6 +963,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
 
     const sourceImg = cardEl.querySelector<HTMLImageElement>('.photo-card__img');
 
+    setFactPanelRevealed(false);
     populate(photoIndex, false, 0);
 
     lightbox.hidden = false;
@@ -789,7 +1004,8 @@ export function initLightbox(options: LightboxOptions): LightboxController {
     resetTouchState();
     resetDeleteConfirm();
     resetMovePanel();
-    setTopicMenuOpen(false);
+    setTopicMenuOpen(false, true);
+    photoZoom.close(true);
 
     const currentPhoto = photos[currentPhotoIndex];
     const destCard = currentPhoto
@@ -849,16 +1065,38 @@ export function initLightbox(options: LightboxOptions): LightboxController {
 
   lightbox.addEventListener('click', (event) => {
     const target = event.target as HTMLElement | null;
-    if (isTopicMenuOpen && !target?.closest('#factTopicDropdown')) {
-      setTopicMenuOpen(false);
-    }
+    if (isTopicMenuOpen) return;
     if (target === lightbox || target?.classList.contains('lightbox__scroll')) {
       close();
     }
   });
 
+  factTopicCatcher.addEventListener('click', (event) => {
+    event.stopPropagation();
+    setTopicMenuOpen(false);
+    factModeTopicBtn.focus({ preventScroll: true });
+  });
+
+  window.addEventListener('resize', scheduleTopicMenuReposition);
+  lightboxScroll?.addEventListener('scroll', scheduleTopicMenuReposition, { passive: true });
+
   prevBtn.addEventListener('click', () => stepPhoto(-1));
   nextBtn.addEventListener('click', () => stepPhoto(1));
+  img.addEventListener('click', (event) => {
+    if (suppressNextImgClick) {
+      suppressNextImgClick = false;
+      return;
+    }
+    if (!isOpen || isAnimating || isBusy() || isTopicMenuOpen) return;
+    const photo = photos[currentPhotoIndex];
+    if (!photo) return;
+    event.stopPropagation();
+    photoZoom.open(photo.src, `${photo.pet} — ${photo.title}`, closeBtn);
+  });
+  factRevealBtn.addEventListener('click', () => {
+    spawnSparkles(factRevealBtn);
+    setFactPanelRevealed(true, true);
+  });
   factNextBtn.addEventListener('click', showNextFact);
   factPrevBtn.addEventListener('click', showPreviousFact);
   factFavBtn.addEventListener('click', handleToggleFavorite);
@@ -899,7 +1137,7 @@ export function initLightbox(options: LightboxOptions): LightboxController {
   });
 
   document.addEventListener('keydown', (event) => {
-    if (!isOpen || isBusy()) return;
+    if (!isOpen || isBusy() || photoZoom.isOpen()) return;
     if (event.key === 'Escape') {
       event.preventDefault();
       if (isTopicMenuOpen) {
@@ -913,6 +1151,32 @@ export function initLightbox(options: LightboxOptions): LightboxController {
         deleteBtn.focus({ preventScroll: true });
       } else {
         close();
+      }
+    } else if (isTopicMenuOpen) {
+      const items = Array.from(
+        factTopicMenu.querySelectorAll<HTMLButtonElement>('.fact-dropdown__item')
+      );
+      if (items.length === 0) return;
+
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        const activeIdx = items.indexOf(document.activeElement as HTMLButtonElement);
+        const step = event.key === 'ArrowDown' ? 1 : -1;
+        const nextIdx =
+          activeIdx < 0
+            ? step > 0
+              ? 0
+              : items.length - 1
+            : (activeIdx + step + items.length) % items.length;
+        items[nextIdx]?.focus();
+      } else if (event.key === 'Home') {
+        event.preventDefault();
+        items[0]?.focus();
+      } else if (event.key === 'End') {
+        event.preventDefault();
+        items[items.length - 1]?.focus();
+      } else if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+        event.preventDefault();
       }
     } else if (event.key === 'ArrowRight') {
       event.preventDefault();
@@ -1010,6 +1274,15 @@ export function initLightbox(options: LightboxOptions): LightboxController {
       resetTouchState();
 
       if (!wasHorizontal) return;
+      suppressNextImgClick = true;
+      if (suppressClickTimer !== null) {
+        window.clearTimeout(suppressClickTimer);
+      }
+      suppressClickTimer = window.setTimeout(() => {
+        suppressNextImgClick = false;
+        suppressClickTimer = null;
+      }, 320);
+
       if (event.type === 'touchcancel') {
         snapImageBack(visualDx, visualOpacity);
         return;
