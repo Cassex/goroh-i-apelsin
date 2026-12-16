@@ -1,4 +1,4 @@
-import { FACTS, FACTS_BY_CATEGORY, FACT_CATEGORIES } from '../data/facts';
+import { FACTS, FACTS_BY_CATEGORY } from '../data/facts';
 import type {
   AlbumId,
   CatFact,
@@ -18,24 +18,8 @@ const FAVORITES_STORAGE_KEY = 'goroh_apelsin_fav_facts_v1';
 const PET_FACT_DROP_CHANCE = 0.15;
 const MIN_GENERAL_BETWEEN_PET_DROPS = 2;
 
-export interface TopicFactPosition {
-  readonly index: number;
-  readonly total: number;
-  readonly topicLabel: string;
-}
-
 export function getDisplayFactKey(item: DisplayFact): string {
   return item.kind === 'general' ? `general:${item.fact.id}` : `pet:${item.fact.id}`;
-}
-
-export function getTopicFactPosition(fact: CatFact): TopicFactPosition {
-  const list = FACTS_BY_CATEGORY[fact.category];
-  const idx = list.findIndex((item) => item.id === fact.id);
-  return {
-    index: idx >= 0 ? idx + 1 : 1,
-    total: list.length,
-    topicLabel: FACT_CATEGORIES[fact.category].shortLabel,
-  };
 }
 
 function readStringSet(key: string): Set<string> {
